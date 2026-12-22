@@ -64,7 +64,7 @@
   /** First open in a new season: still in the old look, until the new season blows in. */
   let arriving = $state(false);
 
-  const special = $derived(tryingOn ?? (settings.specialDays ? specialDayAt(calendar) : null));
+  const wantedSpecial = $derived(tryingOn ?? (settings.specialDays ? specialDayAt(calendar) : null));
   const phase = $derived(phaseAt(calendar, place));
   const wantedTheme = $derived.by<Theme>(() => {
     const picked = getTheme(settings.theme);
@@ -76,18 +76,20 @@
   interface Look {
     theme: Theme;
     phase: Phase;
+    special: SpecialDay | null;
   }
   /** What's on screen now. It follows what's wanted, with a gust of snow or a soft fade. */
-  let look = $state.raw<Look>({ theme: getTheme(DEFAULT_SETTINGS.theme), phase: "day" });
+  let look = $state.raw<Look>({ theme: getTheme(DEFAULT_SETTINGS.theme), phase: "day", special: null });
   const theme = $derived(look.theme);
+  const special = $derived(look.special);
   $effect(() => applyTheme(look.theme, look.phase));
 
   let gusting = $state(false);
   let gustTimers: ReturnType<typeof setTimeout>[] = [];
 
   $effect(() => {
-    const next: Look = { theme: wantedTheme, phase };
-    if (!loaded || (next.theme === look.theme && next.phase === look.phase)) return;
+    const next: Look = { theme: wantedTheme, phase, special: wantedSpecial };
+    if (!loaded || (next.theme === look.theme && next.phase === look.phase && next.special === look.special)) return;
     untrack(() => changeInto(next));
   });
 
@@ -96,6 +98,7 @@
     gusting = false;
     const newTheme = next.theme !== look.theme;
     const change = async () => {
+      if (next.special !== look.special) pretend = [];
       look = next;
       await settled();
     };
@@ -148,7 +151,6 @@
 
   function tryOn(day: SpecialDay | null) {
     tryingOn = day;
-    pretend = [];
     if (day?.lines.greeting) react(brain.pick("greeting", day.lines.greeting));
   }
 
@@ -457,7 +459,7 @@
         if (settings.seasonSeen) arriving = true;
         else settings.seasonSeen = season;
       }
-      look = { theme: wantedTheme, phase };
+      look = { theme: wantedTheme, phase, special: wantedSpecial };
       applyTheme(look.theme, look.phase);
       loaded = true;
       // Let the first frame paint before showing the window.

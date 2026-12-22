@@ -21,6 +21,7 @@
 <script lang="ts">
   import Flower from "$lib/scenes/Flower.svelte";
   import { LEAF, LEAF_COLORS } from "$lib/scenes/shapes";
+  import { heapLeaves } from "./heap";
 
   let {
     layer,
@@ -68,13 +69,6 @@
   const LANDED = [
     [104, 68, -35], [138, 67, 30], [121, 58, 8], [61, 42, -40], [181, 43, 35], [88, 77, -70], [152, 76, 65], [110, 51, 40], [131, 49, -25], [120, 40, 15],
   ];
-  /** The heap he sleeps in: a scatter of leaves, thick enough to hide everything but his ears. */
-  const HEAP = Array.from({ length: 64 }, (_, i) => {
-    const row = Math.floor(i / 8);
-    return { x: -2 + (i % 8) * 34 + (row % 2) * 17 + ((i * 7) % 9), y: 88 + row * 18 + ((i * 5) % 11), r: (i * 67) % 360, c: LEAF_COLORS[(i * 3) % 5] };
-  });
-  const heapTop = $derived(222 - 142 * Math.min(1, Math.max(0, pile - 1) / 0.5));
-
   const driftTop = $derived(
     `M-14 224 C16 ${222 - 6 * drift} 22 ${218 - 38 * drift} 58 ${218 - 38 * drift}` +
       ` C82 ${218 - 38 * drift} 88 ${218 - 22 * drift} 106 ${218 - 23 * drift}` +
@@ -194,11 +188,8 @@
 {:else if layer === "ear-r" && pile > 0.15}
   <path class="snow" d="M{186 + 3 * pile} {49 + 3 * pile} C{188 + 5 * pile} {38 - 9 * pile} {174 - pile} {24 - 9 * pile} {166 - 4 * pile} {43 + 4 * pile} Q171 49 176 43 Q181 52 {186 + 3 * pile} {49 + 3 * pile} Z" />
 {:else if layer === "drift" && leaves && drift > 0}
-  {#each HEAP as l, i (i)}
-    {@const edge = heapTop + ((l.x - 120) / 135) ** 2 * (222 - heapTop) * 0.75}
-    {#if l.y > edge}
-      <path class="fallen" d={LEAF} transform="translate({l.x} {l.y}) rotate({l.r}) scale(2.3)" style="fill:{l.c}" />
-    {/if}
+  {#each heapLeaves(pile) as l (l.r + l.x * 1000)}
+    <path class="fallen landing" d={LEAF} transform="translate({l.x} {l.y}) rotate({l.r}) scale(2.3)" style="fill:{l.c}" />
   {/each}
 {:else if layer === "drift" && drift > 0}
   <path class="drift-fill" d="{driftTop} Q120 246 -14 224 Z" />
@@ -287,6 +278,8 @@
   .tape { fill: #f3dcb4; }
   .card-heart { fill: #ff6f9f; }
   .fallen { stroke: #8f3f1f; stroke-width: 1.4; stroke-linejoin: round; }
+  .landing { animation: land 0.5s ease-out; }
+  @keyframes land { from { opacity: 0; } }
   .mustard .wool, .mustard .wool-end, .mustard .knot { --wool: #f3b53c; }
   .mustard .wool-line, .mustard .wool-end, .mustard .knot, .mustard .fringe { --wool-edge: #96601a; }
   .mustard .wool-stripes, .mustard .stripe { --wool-stripe: #c9502f; }

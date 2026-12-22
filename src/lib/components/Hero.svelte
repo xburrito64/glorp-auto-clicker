@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { scale } from "svelte/transition";
   import type { Expression, Reaction } from "$lib/expression";
   import { isDark, type Outfit, type Theme, type Weather } from "$lib/themes";
   import type { Phase } from "$lib/seasons/sky";
@@ -324,7 +325,7 @@
     {/each}
   {/if}
   {#if snowing}
-    <WinterScene {phase} day={special?.id ?? null} say={onsay} />
+    <WinterScene {phase} day={special?.id ?? null} say={onsay} onsplat={() => (pile = Math.max(pile, 0.75))} />
   {:else if season === "spring"}
     <SpringScene {phase} day={special?.id ?? null} say={onsay} {raining} {rainbow} />
   {:else if season === "summer"}
@@ -367,7 +368,7 @@
   </div>
 
   {#if asking}
-    <div class="answers">
+    <div class="answers" out:scale={{ start: 0.6, duration: 180 }}>
       <button type="button" class="yes" onclick={() => onanswer(true)}>yes please!</button>
       <button type="button" onclick={() => onanswer(false)}>no thanks</button>
     </div>
@@ -481,7 +482,7 @@
     border-radius: 18px;
     box-shadow: 0 4px 14px -4px rgb(var(--shadow) / 0.25);
     z-index: 2;
-    transition: transform 0.2s;
+    transition: transform 0.2s, opacity 0.2s;
   }
   .speech::after {
     content: "";

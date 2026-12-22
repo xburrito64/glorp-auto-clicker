@@ -2,9 +2,10 @@
 <script lang="ts">
   import { snowmanLines } from "$lib/seasons/winter";
   import Moon from "./Moon.svelte";
+  import SnowBoom from "./SnowBoom.svelte";
   import type { SceneProps } from "./types";
 
-  let { phase, day, say }: SceneProps = $props();
+  let { phase, day, say, onsplat }: SceneProps & { /** Some of the snow hits Glorp. */ onsplat: () => void } = $props();
 
   const pine = (x: number, y: number, h: number) => {
     const w = h * 0.36;
@@ -16,12 +17,27 @@
     [26, 146, 62], [56, 150, 44], [346, 144, 56], [322, 147, 36],
   ];
 
-  /** 0 = just a heap, 3 = finished. One more click knocks him over. */
+  /** 0 = just a heap, 3 = finished. One more click: he swells, wobbles and bursts. */
+  const SWELL_MS = 480;
+  const SPLAT_MS = 420;
   let step = $state(0);
+  let swelling = $state(false);
+  let booms = $state(0);
   function build() {
-    const at = step;
-    step = (step + 1) % 4;
-    say(snowmanLines[at]);
+    if (swelling) return;
+    if (step < 3) {
+      say(snowmanLines[step]);
+      step += 1;
+      return;
+    }
+    swelling = true;
+    setTimeout(() => {
+      swelling = false;
+      booms += 1;
+      step = 0;
+      say(snowmanLines[3]);
+      setTimeout(onsplat, SPLAT_MS);
+    }, SWELL_MS);
   }
 </script>
 
@@ -53,7 +69,7 @@
 
 <button type="button" class="snowman" onclick={build} aria-label="Build a snow-glorp">
   {#key step}
-    <svg viewBox="0 0 80 96" class:built={step > 0}>
+    <svg viewBox="0 0 80 96" class:built={step > 0 && !swelling} class:swelling class:settling={step === 0 && booms > 0}>
       {#if step === 0}
         <path class="ball" d="M10 90 Q18 72 34 78 Q44 66 56 78 Q68 78 72 90 Z" />
       {:else}
@@ -72,7 +88,9 @@
       {/if}
     </svg>
   {/key}
+  {#key booms}{#if booms > 0}<SnowBoom />{/if}{/key}
 </button>
+{#key booms}{#if booms > 0}<span class="splat" style="--ms:{SPLAT_MS}ms"><i></i></span>{/if}{/key}
 
 <style>
   .land {
@@ -134,6 +152,12 @@
     transform-origin: 50% 95%;
   }
   .snowman svg.built { animation: plop 0.45s cubic-bezier(0.3, 1.7, 0.5, 1); }
+  .snowman svg.swelling { animation: swell 0.48s ease-in both; }
+  /* What's left piles up again while the bits come down. */
+  .snowman svg.settling { animation: settle 0.5s 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+  /* One snowball goes the whole way to Glorp's head. */
+  .splat { position: absolute; left: 51px; top: 130px; z-index: 2; pointer-events: none; animation: over var(--ms) linear both; }
+  .splat i { display: block; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: #fff; border: 2px solid #a9c6e6; box-sizing: border-box; animation: arc var(--ms) both; }
   .snowman:hover svg { filter: brightness(1.03); }
   .snowman:focus-visible { outline: 3px dashed var(--primary); border-radius: 16px; }
   .ball { fill: #fff; stroke: #a9c6e6; stroke-width: 2.5; stroke-linejoin: round; }
@@ -149,6 +173,22 @@
     50% { transform: translate(0, calc(var(--tile) * 0.5)); }
     75% { transform: translate(-10px, calc(var(--tile) * 0.75)); }
     100% { transform: translate(0, var(--tile)); }
+  }
+  @keyframes swell {
+    0% { transform: scale(1); }
+    20% { transform: scale(1.1, 0.94) rotate(-4deg); }
+    40% { transform: scale(0.98, 1.08) rotate(5deg); }
+    60% { transform: scale(1.16, 1.02) rotate(-6deg); }
+    80% { transform: scale(1.1, 1.16) rotate(6deg); }
+    100% { transform: scale(1.3, 1.22) rotate(0); }
+  }
+  @keyframes settle { 0% { transform: scale(0.7, 0); } 100% { transform: scale(1); } }
+  @keyframes over { to { transform: translateX(137px); } }
+  @keyframes arc {
+    0% { transform: translateY(0) scale(0.4); animation-timing-function: ease-out; }
+    55% { transform: translateY(-86px) scale(1.1); animation-timing-function: ease-in; }
+    99% { transform: translateY(-60px) scale(1); opacity: 1; }
+    100% { transform: translateY(-60px) scale(1.5); opacity: 0; }
   }
   @keyframes plop {
     0% { transform: scale(1.25, 0.6); }

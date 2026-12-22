@@ -7,6 +7,8 @@
   import { MOOD_FACES, type Expression } from "$lib/expression";
   import type { MascotProps } from "../index";
   import { LEAF, LEAF_COLORS, PETAL } from "$lib/scenes/shapes";
+  import { fade } from "svelte/transition";
+  import DugOut from "./DugOut.svelte";
   import Wardrobe, { hidesAntenna, orbSpot } from "./Wardrobe.svelte";
 
   let { mood, cps, look, expression = null, held = false, outfit = {}, weather = null }: MascotProps = $props();
@@ -87,10 +89,11 @@
 
     <ellipse class="shadow" cx="120" cy="214" rx="66" ry="9" />
 
+    <!-- not part of what starts over with each reaction: the puddle has to flow back into him -->
+    {#if season === "summer"}
+      <path class="puddle" class:solid={melt === 0} style="transform:{melt > 0.2 ? `scale(${0.7 + 0.35 * melt}, ${0.35 + 0.65 * melt})` : "scale(0)"}" d="M26 214 C30 202 58 203 78 204 C110 198 150 200 172 204 C196 202 216 206 215 215 C212 226 180 222 160 226 C130 231 96 228 74 224 C50 228 24 224 26 214 Z" />
+    {/if}
     {#key expression?.id}
-      {#if melt > 0.2}
-        <path class="puddle" style="transform:scale({0.7 + 0.35 * melt}, {0.35 + 0.65 * melt})" d="M26 214 C30 202 58 203 78 204 C110 198 150 200 172 204 C196 202 216 206 215 215 C212 226 180 222 160 226 C130 231 96 228 74 224 C50 228 24 224 26 214 Z" />
-      {/if}
       <g class="jump">
         <g class="melt" class:solid={melt === 0} style="transform:scale({1 + 0.17 * melt}, {1 - 0.25 * melt})">
         <g class="squish">
@@ -268,12 +271,15 @@
         </g>
         </g>
       </g>
+    {/key}
 
-      <Wardrobe layer="drift" {pile} {leaves} />
+    <Wardrobe layer="drift" {pile} {leaves} />
 
-      <!-- effects around glorp -->
+    <!-- effects around glorp, apart from him so they can fade while he's already doing the next thing -->
+    {#key expression?.id}
+      <g out:fade={{ duration: 300 }}>
       {#if fx.has("sparkles")}
-        <g class="sparkles">
+        <g class="sparkles" out:fade={{ duration: 300 }}>
           <g transform="translate(30 90)"><path class="spark s1" d={SPARK} /></g>
           <g transform="translate(212 110)"><path class="spark s2" d={SPARK} /></g>
           <g transform="translate(196 50) scale(0.7)"><path class="spark s3" d={SPARK} /></g>
@@ -281,34 +287,34 @@
         </g>
       {/if}
       {#if fx.has("zzz")}
-        <g class="zzz">
+        <g class="zzz" out:fade={{ duration: 300 }}>
           <text x="178" y="70" class="z z1">z</text>
           <text x="192" y="52" class="z z2">z</text>
           <text x="206" y="34" class="z z3">Z</text>
         </g>
       {/if}
       {#if fx.has("hearts")}
-        <g class="hearts">
+        <g class="hearts" out:fade={{ duration: 300 }}>
           <g transform="translate(40 76) scale(0.55)"><path class="heart h1" d={HEART} /></g>
           <g transform="translate(202 86) scale(0.45)"><path class="heart h2" d={HEART} /></g>
           <g transform="translate(186 40) scale(0.35)"><path class="heart h3" d={HEART} /></g>
         </g>
       {/if}
       {#if fx.has("notes")}
-        <g class="notes">
+        <g class="notes" out:fade={{ duration: 300 }}>
           <text x="182" y="76" class="note n1">♪</text>
           <text x="40" y="70" class="note n2">♫</text>
           <text x="200" y="44" class="note n3">♪</text>
         </g>
       {/if}
       {#if fx.has("question")}
-        <text x="190" y="72" class="mark question">?</text>
+        <text x="190" y="72" class="mark question" out:fade={{ duration: 200 }}>?</text>
       {/if}
       {#if fx.has("exclaim")}
-        <text x="186" y="70" class="mark exclaim">!</text>
+        <text x="186" y="70" class="mark exclaim" out:fade={{ duration: 200 }}>!</text>
       {/if}
       {#if fx.has("dizzy")}
-        <g transform="translate(120 46) scale(1 0.35)">
+        <g transform="translate(120 46) scale(1 0.35)" out:fade={{ duration: 300 }}>
           <g class="orbit">
             <g transform="translate(-48 0)"><path class="orbit-star" d={STAR} /></g>
             <g transform="translate(48 0)"><path class="orbit-star" d={STAR} /></g>
@@ -316,10 +322,11 @@
           </g>
         </g>
       {/if}
+      </g>
     {/key}
 
     {#if weather?.turbo && leaves}
-      <g transform="translate(120 128) scale(1 0.36)">
+      <g transition:fade={{ duration: 450 }} transform="translate(120 128) scale(1 0.36)">
         <g class="orbit whirl">
           {#each LEAF_COLORS as c, i (c)}
             <path d={LEAF} style="fill:{c}" transform="rotate({i * 72}) translate(0 -112) rotate({i * 50}) scale(1.3 3)" />
@@ -328,12 +335,13 @@
       </g>
     {/if}
     {#if weather?.turbo && season === "winter"}
-      <g class="steam">
+      <g class="steam" out:fade={{ duration: 450 }}>
         <path d="M74 62 q-9 -9 0 -18 t0 -18" /><path d="M120 54 q-9 -9 0 -18 t0 -18" /><path d="M166 62 q-9 -9 0 -18 t0 -18" />
       </g>
     {/if}
     {#if weather && weather.shaken > 0}
       {#key weather.shaken}
+        {#if weather.chunk > 1.05 && (leaves || season === "winter")}<DugOut pile={weather.chunk} {leaves} />{/if}
         <g class="chunks" style="--chunk:{0.55 + 0.5 * weather.chunk}">
           {#each CHUNKS as [x, y, size], i (i)}
             {#if season === "winter"}
@@ -755,6 +763,9 @@
     stroke-width: 4;
     transform-origin: 120px 212px;
     transition: transform 1s ease-in-out;
+  }
+  .puddle.solid {
+    transition-duration: 0.3s;
   }
   .whirl {
     animation-duration: 0.8s;

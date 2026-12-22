@@ -30,6 +30,8 @@
   const FROM = { x: 334, y: 160 };
 
   let flying = $state<Gift | "hug" | null>(null);
+  /** Its own thing, so the confetti can come down after the present has landed. */
+  let bang = $state<{ hug: boolean } | null>(null);
   function open() {
     if (flying) return;
     if (giftsWaiting < 1) {
@@ -39,6 +41,7 @@
     const left = GIFTS.filter((g) => !gifts.includes(g));
     const gift = left.length ? left[Math.floor(Math.random() * left.length)] : null;
     flying = gift ?? "hug";
+    bang = { hug: !gift };
     setTimeout(() => say(giftLines[gift ?? "hug"]), 450);
     setTimeout(() => {
       flying = null;
@@ -80,12 +83,14 @@
   </svg>
 </Toy>
 
+{#key bang}
+  {#if bang}<Burst x={FROM.x} y={FROM.y} count={14} />{/if}
+  {#if bang?.hug}<Burst x={FROM.x} y={FROM.y} shape="heart" count={9} />{/if}
+{/key}
 {#if flying}
   {@const p = PLACES[flying]}
-  <Burst x={FROM.x} y={FROM.y} count={14} />
-  {#if flying === "hug"}<Burst x={FROM.x} y={FROM.y} shape="heart" count={9} />{/if}
   <div class="flight" style="left:{(p.x / 376) * 100}%; top:{(p.y / 196) * 100}%; width:{p.s}px; height:{p.s}px; --fx:{FROM.x - p.x}px; --fy:{FROM.y - p.y}px; --start:{26 / p.s}">
-    <div class="arc"><GiftItem id={flying} /></div>
+    <div class="arc" class:hug={flying === "hug"}><GiftItem id={flying} /></div>
   </div>
 {/if}
 
@@ -114,6 +119,15 @@
   .flight { position: absolute; transform: translate(-50%, -50%); z-index: 3; pointer-events: none; animation: across 1.15s ease-in-out both; }
   .arc { width: 100%; height: 100%; animation: arc 1.15s both; }
 
+  /* The hug goes right into him. */
+  .arc.hug { animation-name: hug; }
+  @keyframes hug {
+    0% { transform: translateY(8px) scale(0.1); }
+    25% { transform: translateY(-38px) scale(var(--start)); }
+    60% { transform: translateY(-40px) scale(1.4) rotate(-12deg); }
+    80% { transform: translateY(0) scale(1.5); opacity: 1; }
+    100% { transform: translateY(6px) scale(0.2); opacity: 0; }
+  }
   @keyframes blinker { 0%, 60%, 100% { opacity: 0.12; } 30% { opacity: 0.65; } }
   @keyframes rattle { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
   @keyframes bop { 0%, 100% { transform: translate(-50%, -50%) scale(1.08, 0.9); } 50% { transform: translate(-50%, -62%) scale(0.95, 1.06); } }

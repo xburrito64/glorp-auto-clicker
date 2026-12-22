@@ -6,12 +6,14 @@
 
   let beaming = $state(false);
   let trips = 0;
+  let rounds = $state(0);
   function call() {
     if (beaming) return;
     beaming = true;
     stunt("beam");
     setTimeout(() => {
       beaming = false;
+      rounds += 1;
       say(beamedLines[trips++ % beamedLines.length]);
     }, 3000);
   }
@@ -28,12 +30,19 @@
 {#if beaming}
   <div class="beam" aria-hidden="true"></div>
   <div class="over" aria-hidden="true">{@render blorp()}</div>
-{:else}
-  <button type="button" class="flyby" onclick={call} aria-label="Wave at cousin Blorp">{@render blorp()}</button>
 {/if}
+{#key rounds}
+  <div class="zoom" class:away={beaming}>
+    <button type="button" class="flyby" onclick={call} aria-label="Wave at cousin Blorp">{@render blorp()}</button>
+  </div>
+{/key}
 
 <style>
   .flyby { all: unset; position: absolute; left: 0; top: 40px; width: 54px; height: 35px; cursor: pointer; z-index: 1; animation: fly 15s linear infinite; will-change: transform; }
+  .zoom { position: absolute; inset: 0; pointer-events: none; z-index: 1; transition: transform 0.45s cubic-bezier(0.6, -0.4, 0.8, 0.5); }
+  .zoom.away { transform: translateY(-140px); }
+  .flyby { pointer-events: auto; }
+  .away .flyby { animation-play-state: paused; }
   .flyby:hover { animation-play-state: paused; }
   .over { position: absolute; left: calc(50% - 45px); top: -4px; width: 90px; height: 58px; z-index: 4; animation: arrive 3s ease-in-out both; }
   .flyby :global(svg), .over :global(svg) { width: 100%; height: 100%; overflow: visible; }
@@ -45,6 +54,6 @@
     75% { transform: translate(290px, 14px) rotate(-3deg); }
     100% { transform: translate(400px, -6px) rotate(5deg); }
   }
-  @keyframes arrive { 0%, 100% { transform: translateY(-90px); } 14%, 88% { transform: translateY(0); } }
+  @keyframes arrive { 0%, 9%, 100% { transform: translateY(-90px); } 20%, 88% { transform: translateY(0); } }
   @keyframes beam { 0%, 12%, 90%, 100% { transform: scaleY(0); opacity: 0; } 22%, 80% { transform: scaleY(1); opacity: 1; } }
 </style>

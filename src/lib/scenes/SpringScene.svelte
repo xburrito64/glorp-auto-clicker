@@ -1,5 +1,6 @@
 <!-- Glorp's spring: blossom trees, a garden you plant yourself, a shower now and then. -->
 <script lang="ts">
+  import { fade, fly } from "svelte/transition";
   import { gardenLines } from "$lib/seasons/spring";
   import Falling from "./Falling.svelte";
   import Flower from "./Flower.svelte";
@@ -30,7 +31,7 @@
 <svg class="land" viewBox="0 0 376 196" preserveAspectRatio="none" aria-hidden="true">
   {#if phase === "night"}<Moon x={336} y={54} {day} />{/if}
   {#if rainbow}
-    <g class="rainbow">
+    <g class="rainbow" in:fade={{ duration: 2000 }} out:fade={{ duration: 2500 }}>
       {#each ["#ff7a8a", "#ffb35c", "#ffe26a", "#8fe07a", "#74c4ff", "#b79aff"] as c, i (c)}<path d="M{24 + i * 7} 170 A{164 - i * 7} {150 - i * 7} 0 0 1 {352 - i * 7} 170" style="stroke:{c}" />{/each}
     </g>
   {/if}
@@ -65,15 +66,16 @@
   </svg>
 </Toy>
 {#if planted >= 4 && !raining && phase !== "night"}
-  <div class="bee" aria-hidden="true"><svg viewBox="-14 -12 28 24">
+  <!-- flies off when it rains -->
+  <div class="bee-way" in:fly={{ x: -60, y: -30, duration: 900 }} out:fly={{ x: 60, y: -130, duration: 900 }}><div class="bee" aria-hidden="true"><svg viewBox="-14 -12 28 24">
     <ellipse cx="-2" cy="-7" rx="5" ry="6" class="wing" /><ellipse cx="4" cy="-7" rx="4.5" ry="5.5" class="wing" /><ellipse rx="10" ry="7" fill="#ffd34f" stroke="#4a3a1c" stroke-width="1.6" /><path d="M-3 -6.5 V6.5 M3 -6 V6" stroke="#4a3a1c" stroke-width="3" /><circle cx="7" cy="-1.5" r="1.4" fill="#4a3a1c" />
-  </svg></div>
+  </svg></div></div>
 {/if}
 
 {#if raining}
-  <Falling sheet={DROPS} tile={110} secs={0.75} front />
+  <div class="weather" in:fade={{ duration: 1500 }} out:fade={{ duration: 2000 }}><Falling sheet={DROPS} tile={110} secs={0.75} /></div>
 {:else}
-  <Falling sheet={PETALS} tile={180} secs={16} front />
+  <div class="weather" in:fade={{ duration: 2000 }} out:fade={{ duration: 1500 }}><Falling sheet={PETALS} tile={180} secs={16} /></div>
 {/if}
 
 <style>
@@ -82,14 +84,15 @@
   .puff { fill: #fff; opacity: 0.45; }
   .grass { fill: none; stroke: var(--scene-line); stroke-width: 2.2; stroke-linecap: round; }
   .rainbow path { fill: none; stroke-width: 7.5; }
-  .rainbow { opacity: 0.6; animation: appear 2s ease-out; }
+  .rainbow { opacity: 0.6; }
   .dirt { fill: #9b6b4a; stroke: #74492e; stroke-width: 2; }
   .hole { fill: #74492e; }
   .grown { animation: grow 0.5s cubic-bezier(0.3, 1.7, 0.5, 1); }
+  .weather { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+  .bee-way { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
   .bee { position: absolute; left: 14px; top: 116px; width: 22px; height: 19px; z-index: 1; pointer-events: none; animation: buzz 7s ease-in-out infinite; will-change: transform; }
   .bee svg { width: 100%; height: 100%; }
   .wing { fill: #fff; stroke: #9fb7d0; stroke-width: 1; opacity: 0.9; }
-  @keyframes appear { from { opacity: 0; } }
   @keyframes grow { from { transform: scale(0); } }
   @keyframes buzz {
     0%, 100% { transform: translate(0, 10px); }

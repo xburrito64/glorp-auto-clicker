@@ -8,7 +8,7 @@ How it's built and how to run it: see [README.md](README.md).
 **0.2.1** (22.12.2026, released): Glorp costs practically nothing while he's in the tray or minimized.
 
 **0.3.0, finished but not released: the seasons.** All four seasons and nine special days are in.
-Aaron saw and liked winter; the rest is waiting for his verdict. Release once he says yes.
+Aaron "really really" likes them. He has one more thing he wants in before 0.3.0 is released.
 
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
 
@@ -41,6 +41,10 @@ Ideas still open: hold-down mode, click sequences over several saved spots, more
 - **Only a click gets it off him** (or a squeeze, or starting to click), with a burst. Hovering wakes him
   but must never make it vanish (Aaron noticed, 22.12.2026); woken while buried, he asks to be freed.
 - Each season has something to discover in the scene: snowman, garden, beach ball, rustling leaf heap.
+- **Nothing just vanishes** (Aaron, 22.12.2026: "looks kinda buggy almost"). Whatever appears also leaves
+  in its own way: the snow-glorp swells, bursts and hits Glorp with a snowball, the hedgehog peeks once
+  more, the spoon flies back to Glorp, rain fades, found eggs fly to the basket. New things need an
+  exit too, not just an entrance.
 - Falling things are a few big sheets, not single flakes: every moving part costs CPU.
 
 | Special day | When | He wears | To discover |
