@@ -82,7 +82,7 @@ export const glorpLines: Lines = {
     L("okay okay!", F("wide", "o", { anim: "shake", brows: "raised", fx: ["exclaim"] })),
     L("one poke at a time!", F("annoyed", "frown", { anim: "shake", brows: "angry" })),
     L("my slime is wobbling!", F("squint", "wavy", { anim: "jiggle", fx: ["sweat"] })),
-    L("so many pokes!", F("wide", "scream", { anim: "shiver", fx: ["exclaim"] })),
+    L("so many pokes!", F("wide", "yell", { anim: "shiver", fx: ["exclaim"] })),
     L("easy there, human", F("annoyed", "flat", { anim: "tilt", brows: "raised" })),
   ],
   pokeDizzy: [
@@ -92,12 +92,12 @@ export const glorpLines: Lines = {
   ],
   pokeGrumpy: [
     L("hmph. no more pokes.", F("annoyed", "frown", { anim: "shake", brows: "angry", fx: ["anger"] }), 3200),
-    L("i'm a slime, not a button!", F("annoyed", "scream", { anim: "shake", brows: "angry", fx: ["anger", "exclaim"] }), 3200),
+    L("i'm a slime, not a button!", F("annoyed", "yell", { anim: "shake", brows: "angry", fx: ["anger", "exclaim"] }), 3200),
   ],
   whileGrumpy: [
     L("…", F("annoyed", "flat", { brows: "angry", fx: ["anger"] })),
     L("not talking to you", F("annoyed", "frown", { anim: "tilt", brows: "angry" })),
-    L("i said no more pokes!", F("annoyed", "scream", { anim: "shake", brows: "angry", fx: ["anger", "exclaim"] })),
+    L("i said no more pokes!", F("annoyed", "yell", { anim: "shake", brows: "angry", fx: ["anger", "exclaim"] })),
     L("*grumpy slime noises*", F("annoyed", "wavy", { brows: "angry", fx: ["anger"] })),
   ],
   forgive: [
@@ -121,7 +121,7 @@ export const glorpLines: Lines = {
   ],
   holdLong: [
     L("squish… squish…", F("squint", "wavy")),
-    L("you're squishing me!", F("squint", "scream", { fx: ["sweat"] })),
+    L("you're squishing me!", F("squint", "yell", { fx: ["sweat"] })),
     L("i am flat now", F("dots", "flat")),
     L("*compressed glorp noises*", F("squint", "wavy", { fx: ["sweat"] })),
   ],
@@ -134,8 +134,8 @@ export const glorpLines: Lines = {
   idle: [
     L("*hums a slime song*", F("closed", "o", { anim: "sway", fx: ["notes"] }), 3200),
     L("do you think clouds are slime?", F("normal", "cat", { anim: "tilt", fx: ["question"] }), 3400),
-    L("achoo!", F("squint", "scream", { anim: "shake", fx: ["droplets"] })),
-    L("*yawns*", F("closed", "scream", { anim: "stretch" })),
+    L("achoo!", F("squint", "yell", { anim: "shake", fx: ["droplets"] })),
+    L("*yawns*", F("closed", "yawn", { anim: "stretch" })),
     L("i could click all day", F("happy", "grin")),
     L("blorp.", F("dots", "flat")),
     L("is it snack time?", F("shiny", "tongue", { fx: ["question"] })),
@@ -173,7 +173,7 @@ export const glorpLines: Lines = {
   ],
   turbo: [
     L((c) => `TURBO GLORP! ${n(c.cps)}/sec`, F("star", "scream", { fx: ["sparkles"] })),
-    L("my antenna is smoking!", F("wide", "scream", { fx: ["sweat"] })),
+    L("my antenna is smoking!", F("wide", "yell", { fx: ["sweat"] })),
     L("MAXIMUM GLORP", F("star", "open", { fx: ["sparkles"] })),
     L("faster than light (almost)", F("squint", "grin")),
   ],
@@ -206,7 +206,7 @@ export const glorpLines: Lines = {
     L("you're back!", F("shiny", "open", { anim: "hop", fx: ["hearts"] })),
     L("i missed you", F("heart", "cat", { anim: "sway", fx: ["hearts"] })),
     L("oh hi! i was just… glorping", F("wide", "grin", { anim: "tilt", fx: ["sweat"] })),
-    L("*stretches* best tray nap ever", F("closed", "scream", { anim: "stretch" }), 3000),
+    L("*stretches* best tray nap ever", F("closed", "yawn", { anim: "stretch" }), 3000),
     L("it's cozy down by the clock", F("closed", "cat", { anim: "sway", blush: 1 }), 3000),
     L("i was so quiet your pc forgot me", F("wink", "smirk", { anim: "nod" }), 3400),
   ],
@@ -223,7 +223,7 @@ export const glorpLines: Lines = {
     if (hour >= 5 && hour < 11)
       return [
         L("good morning, human!", F("happy", "open", { anim: "hop" }), 3000),
-        L("*yawns* morning…", F("closed", "scream", { anim: "stretch" }), 3000),
+        L("*yawns* morning…", F("closed", "yawn", { anim: "stretch" }), 3000),
       ];
     if (hour >= 11 && hour < 17)
       return [

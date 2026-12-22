@@ -10,7 +10,7 @@ export type Eyes =
   | "closed" // ‿ ‿ (content / asleep)
   | "wink"
   | "heart"
-  | "star"
+  | "star" // stars inside his own eyes
   | "spiral" // dizzy
   | "squint" // > <
   | "annoyed" // half-closed
@@ -22,7 +22,9 @@ export type Mouth =
   | "small"
   | "open" // big happy D
   | "o"
-  | "scream"
+  | "scream" // huge happy cat mouth, for joy only
+  | "yell" // corners down: scared, angry, crying, sneezing
+  | "yawn"
   | "wavy"
   | "frown"
   | "flat"

@@ -19,7 +19,7 @@ export const summerLines: Extras = {
     L("the sun stole my sunglasses idea", F("annoyed", "smirk"), 3400),
   ],
   clicking: [L("shades down. work mode.", F("normal", "smirk")), L("clicks on the beach", F("happy", "open"))],
-  turbo: [L("too cool to be this hot!", F("star", "scream", { fx: ["sweat"] })), L("HOT HOT HOT!", F("squint", "scream", { fx: ["sweat"] }))],
+  turbo: [L("too cool to be this hot!", F("star", "scream", { fx: ["sweat"] })), L("HOT HOT HOT!", F("squint", "yell", { fx: ["sweat"] }))],
   welcomeBack: [L("you're back! i almost evaporated", F("teary", "open", { anim: "hop", fx: ["sweat"] }), 3200)],
   greeting: [L("beach day! beach day!", F("star", "open", { anim: "hop", fx: ["sparkles"] }), 3000)],
 };

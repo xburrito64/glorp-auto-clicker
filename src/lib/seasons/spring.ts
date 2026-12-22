@@ -10,8 +10,8 @@ export const springLines: Extras = {
   ],
   pet: [L("i'm blooming", F("closed", "cat", { anim: "sway", fx: ["hearts"], blush: 1 }))],
   idle: [
-    L("achoo! …pollen", F("squint", "scream", { anim: "shake", fx: ["droplets"] })),
-    L("ah… ah… ACHOO!", F("squint", "scream", { anim: "shake", fx: ["droplets"] })),
+    L("achoo! …pollen", F("squint", "yell", { anim: "shake", fx: ["droplets"] })),
+    L("ah… ah… ACHOO!", F("squint", "yell", { anim: "shake", fx: ["droplets"] })),
     L("i think i have a leaf on my head", F("normal", "wavy", { anim: "tilt", fx: ["question"] }), 3400),
     L("clicks make flowers grow. it's science", F("closed", "smirk", { anim: "nod" }), 3600),
     L("my ufo is a flower pot now", F("happy", "cat"), 3200),

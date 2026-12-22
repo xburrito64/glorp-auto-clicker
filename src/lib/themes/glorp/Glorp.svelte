@@ -30,6 +30,8 @@
   const SPARK = "M0 -9 Q1.5 -1.5 9 0 Q1.5 1.5 0 9 Q-1.5 1.5 -9 0 Q-1.5 -1.5 0 -9 Z";
   const EYES = [96, 144];
 
+  /** Sunglasses down: the stars would only stick out underneath. */
+  const shaded = $derived(outfit.glasses === "shades" && mood === "clicking");
   const hat = $derived(outfit.hat);
   const orb = $derived(orbSpot(hat));
   const covered = $derived(hidesAntenna(hat));
@@ -84,7 +86,7 @@
       </radialGradient>
       <clipPath id="clip-{uid}"><path d={BODY} /></clipPath>
       <!-- lower half only: used for half-closed "annoyed" eyes -->
-      <clipPath id="lid-{uid}"><rect x="0" y="125" width="240" height="40" /></clipPath>
+      <clipPath id="lid-{uid}"><path d="M70 125 Q96 119 122 125 V160 H70 Z M170 125 Q144 119 118 125 V160 H170 Z" /></clipPath>
     </defs>
 
     <ellipse class="shadow" cx="120" cy="214" rx="66" ry="9" />
@@ -141,9 +143,9 @@
 
             <!-- brows -->
             {#if face.brows === "angry"}
-              <g class="lines"><path d="M80 103 L107 113" /><path d="M160 103 L133 113" /></g>
+              <g class="lines thick"><path d="M83 97 Q93 104 107 107" /><path d="M157 97 Q147 104 133 107" /></g>
             {:else if face.brows === "worried"}
-              <g class="lines"><path d="M82 111 L106 102" /><path d="M158 111 L134 102" /></g>
+              <g class="lines thick"><path d="M83 104 Q95 102 105 95" /><path d="M157 104 Q145 102 135 95" /></g>
             {:else if face.brows === "raised"}
               <g class="lines"><path d="M82 102 Q94 93 106 99" /><path d="M158 102 Q146 93 134 99" /></g>
             {/if}
@@ -160,21 +162,25 @@
                   </g>
                 {/each}
                 {#if face.eyes === "teary"}
-                  <path class="tear-line" d="M80 140 Q96 148 112 140" /><path class="tear-line" d="M128 140 Q144 148 160 140" />
+                  {#each EYES as x (x)}
+                    <path class="welling" d="M{x - 14} 137 Q{x - 7} 133 {x} 137 Q{x + 7} 141 {x + 14} 137 A16 19 0 0 1 {x - 14} 137 Z" />
+                    <circle cx={x + 4} cy="142" r="1.8" fill="#fff" />
+                  {/each}
                 {/if}
               </g>
             {:else if face.eyes === "wide"}
               <g class="eyes follow">
                 {#each EYES as x (x)}
-                  <ellipse cx={x} cy="127" rx="18" ry="22" class="fill-eye" />
-                  <circle cx={x - 6} cy="118" r="5" fill="#fff" />
-                  <circle cx={x + 6} cy="135" r="2.2" fill="#fff" />
+                  <ellipse cx={x} cy="126" rx="18.5" ry="23" class="fill-eye" />
+                  <circle cx={x - 5} cy="115" r="8" fill="#fff" />
+                  <circle cx={x + 6} cy="136" r="4.2" fill="#fff" />
+                  <circle cx={x + 8.5} cy="121" r="2.2" fill="#fff" />
                 {/each}
               </g>
             {:else if face.eyes === "happy"}
               <g class="lines thick"><path d="M82 132 Q96 114 110 132" /><path d="M130 132 Q144 114 158 132" /></g>
             {:else if face.eyes === "closed"}
-              <g class="lines thick"><path d="M82 128 Q96 138 110 128" /><path d="M130 128 Q144 138 158 128" /></g>
+              <g class="lines thick"><path d="M83 126 Q96 141 109 126" /><path d="M131 126 Q144 141 157 126" /></g>
             {:else if face.eyes === "wink"}
               <g class="eyes follow">
                 <ellipse cx="96" cy="128" rx="16" ry="19" class="fill-eye" />
@@ -182,65 +188,96 @@
               </g>
               <g class="lines thick"><path d="M130 130 Q144 118 158 130" /></g>
             {:else if face.eyes === "squint"}
-              <g class="lines thick"><path d="M84 118 L106 128 L84 138" /><path d="M156 118 L134 128 L156 138" /></g>
+              <g class="lines squeezed"><path d="M86 117 Q97 121 107 128 Q97 135 86 139" /><path d="M154 117 Q143 121 133 128 Q143 135 154 139" /></g>
             {:else if face.eyes === "annoyed"}
               <g clip-path="url(#lid-{uid})">
-                {#each EYES as x (x)}<ellipse cx={x} cy="128" rx="16" ry="19" class="fill-eye" />{/each}
-                <circle cx="101" cy="134" r="2.6" fill="#fff" /><circle cx="149" cy="134" r="2.6" fill="#fff" />
+                {#each EYES as x (x)}
+                  <ellipse cx={x} cy="128" rx="16" ry="19" class="fill-eye" />
+                  <circle cx={x - 5} cy="129" r="4.2" fill="#fff" />
+                  <circle cx={x + 5} cy="137" r="2.4" fill="#fff" />
+                {/each}
               </g>
-              <g class="lines"><path d="M79 125 L113 125" /><path d="M127 125 L161 125" /></g>
+              <g class="lines lids"><path d="M79 124 Q96 119 113 124" /><path d="M161 124 Q144 119 127 124" /></g>
             {:else if face.eyes === "dots"}
-              <circle cx="98" cy="130" r="5.5" class="fill-eye" /><circle cx="142" cy="130" r="5.5" class="fill-eye" />
+              <g class="eyes follow">
+                {#each EYES as x (x)}
+                  <ellipse cx={x} cy="130" rx="8" ry="9.5" class="fill-eye" />
+                  <circle cx={x - 2.5} cy="126" r="2.8" fill="#fff" />
+                {/each}
+              </g>
             {:else if face.eyes === "heart"}
-              {#each EYES as x (x)}
-                <g transform="translate({x} 124)"><path class="heart-eye" d={HEART} /></g>
-              {/each}
+              <g class="eyes follow">
+                {#each EYES as x (x)}
+                  <g transform="translate({x} 125) scale(1.18)">
+                    <g class="heart-eye">
+                      <path d={HEART} />
+                      <ellipse cx="-6.5" cy="-2.5" rx="3.4" ry="2.6" transform="rotate(-30 -6.5 -2.5)" />
+                    </g>
+                  </g>
+                {/each}
+              </g>
             {:else if face.eyes === "star"}
-              {#each EYES as x (x)}
-                <g transform="translate({x} 128) scale(1.15)"><path class="star-eye" d={STAR} /></g>
-              {/each}
+              <!-- the stars shine inside his own big eyes, so he still looks like himself -->
+              <g class="eyes follow">
+                {#each EYES as x (x)}
+                  <ellipse cx={x} cy="128" rx="17" ry="20" class="fill-eye" />
+                  {#if !shaded}<g transform="translate({x} 129)"><path class="star-eye" d={STAR} /></g>{/if}
+                  <circle cx={x - 7} cy="117" r="3.6" fill="#fff" />
+                {/each}
+              </g>
             {:else if face.eyes === "spiral"}
-              {#each EYES as x (x)}
-                <g transform="translate({x} 128)">
-                  <path class="spiral" d="M0 0 a2 2 0 0 1 4 0 a4 4 0 0 1 -8 0 a6 6 0 0 1 12 0 a8 8 0 0 1 -16 0 a10 10 0 0 1 20 0" />
-                </g>
-              {/each}
+              <g class="eyes follow">
+                {#each EYES as x (x)}
+                  <ellipse cx={x} cy="128" rx="17" ry="20" class="fill-eye" />
+                  <g transform="translate({x} 128)">
+                    <path class="spiral" d="M0 0 a2.5 2.5 0 0 1 5 0 a5 5 0 0 1 -10 0 a7.5 7.5 0 0 1 15 0 a10 10 0 0 1 -19 4" />
+                  </g>
+                {/each}
+              </g>
             {/if}
 
             <!-- blush -->
-            <ellipse class="blush" cx="76" cy="154" rx="11" ry="6.5" />
-            <ellipse class="blush" cx="164" cy="154" rx="11" ry="6.5" />
-            {#if fx.has("blushlines")}
-              <g class="lines blushlines">
-                <path d="M68 150 L64 157" /><path d="M75 150 L71 157" /><path d="M82 150 L78 157" />
-                <path d="M158 150 L154 157" /><path d="M165 150 L161 157" /><path d="M172 150 L168 157" />
+            {#each [76, 164] as x (x)}
+              <g transform="translate({x} 154)">
+                <ellipse class="blush" rx={fx.has("blushlines") ? 13 : 11} ry={fx.has("blushlines") ? 8 : 6.5} />
+                {#if fx.has("blushlines")}<path class="blushlines" d="M-4.2 -3.4 L-7.4 3.4 M1.6 -3.4 L-1.6 3.4 M7.4 -3.4 L4.2 3.4" />{/if}
               </g>
+            {/each}
+            {#if face.eyes === "teary" && !fx.has("tears")}
+              <path class="welling rolling" d="M80 139 Q73 149 78 153 Q84 154 84 147 Z M160 139 Q167 149 162 153 Q156 154 156 147 Z" />
             {/if}
 
             <!-- mouth -->
             {#if face.mouth === "open"}
-              <path d="M107 149 Q120 168 133 149 Z" class="fill-eye stroke-eye" stroke-width="2.5" stroke-linejoin="round" />
-              <path d="M113 156 Q120 152 127 156 Q120 163 113 156 Z" class="fill-blush" />
+              <path d="M106 149 Q113 155 120 150 Q127 155 134 149 Q134 168 120 168 Q106 168 106 149 Z" class="maw" />
+              <path d="M111 162 Q120 154 129 162 Q125 167.5 120 167.5 Q115 167.5 111 162 Z" class="fill-blush" />
             {:else if face.mouth === "scream"}
-              <ellipse cx="120" cy="156" rx="9" ry="11" class="fill-eye" />
-              <ellipse cx="120" cy="162" rx="5.5" ry="3.5" class="fill-blush" />
+              <path d="M103 148 Q111.5 155 120 149.5 Q128.5 155 137 148 Q138 178 120 178 Q102 178 103 148 Z" class="maw" />
+              <path d="M108.5 169 Q120 157 131.5 169 Q127 177.5 120 177.5 Q113 177.5 108.5 169 Z" class="fill-blush" />
+            {:else if face.mouth === "yell"}
+              <path d="M103 162 Q104 150 113 147 Q117 146.5 120 150 Q123 146.5 127 147 Q136 150 137 162 Q137.5 169.5 130 170 Q120 171 110 170 Q102.5 169.5 103 162 Z" class="maw" />
+              <path d="M108.5 168.5 Q111 160.5 120 160.5 Q129 160.5 131.5 168.5 Q120 170.5 108.5 168.5 Z" class="fill-blush" />
+            {:else if face.mouth === "yawn"}
+              <ellipse cx="120" cy="162" rx="11" ry="13.5" class="maw" />
+              <path d="M111.5 167 Q120 160 128.5 167 Q126 175 120 175 Q114 175 111.5 167 Z" class="fill-blush" />
             {:else if face.mouth === "o"}
-              <ellipse cx="120" cy="154" rx="5" ry="6.5" class="fill-eye" />
+              <ellipse cx="120" cy="158" rx="7.5" ry="9.5" class="fill-eye" />
+              <ellipse cx="120" cy="163.5" rx="4.5" ry="3" class="fill-blush" />
             {:else if face.mouth === "small"}
               <path d="M114 151 Q117 155 120 151 Q123 155 126 151" class="mouth" />
             {:else if face.mouth === "wavy"}
               <path d="M106 153 Q111 148 116 153 Q120 158 124 153 Q129 148 134 153" class="mouth" />
             {:else if face.mouth === "frown"}
-              <path d="M109 158 Q120 148 131 158" class="mouth" />
+              <path d="M108 158 Q114 149.5 120 154.5 Q126 149.5 132 158" class="mouth" />
             {:else if face.mouth === "flat"}
               <path d="M112 153 L128 153" class="mouth" />
             {:else if face.mouth === "grin"}
-              <path d="M104 148 Q120 163 136 148" class="mouth" />
+              <path d="M104 148 Q111 161 120 153 Q129 161 136 148" class="mouth" />
             {:else if face.mouth === "tongue"}
               <path d="M115 152 Q115 164 120 164 Q125 164 125 152 Z" class="fill-blush stroke-eye" stroke-width="2" />
               <path d="M110 150 Q115 157 120 151 Q125 157 130 150" class="mouth" />
             {:else if face.mouth === "smirk"}
-              <path d="M109 153 Q121 157 132 146" class="mouth" />
+              <path d="M110 153 Q115 159 120 153 Q128 159 132 147" class="mouth" />
             {:else if face.mouth === "kiss"}
               <path d="M117 144 Q126 147 119 151 Q126 154 117 158" class="mouth" />
             {:else}
@@ -414,46 +451,65 @@
   .lines.thick path {
     stroke-width: 6;
   }
-  .blushlines path {
-    stroke: var(--glorp-blush);
-    stroke-width: 2.5;
+  .lines.squeezed path {
+    stroke-width: 7.5;
+  }
+  .lines.lids path {
+    stroke-width: 5.5;
+  }
+  .maw {
+    fill: var(--glorp-eye);
+    stroke: var(--glorp-eye);
+    stroke-width: 3;
+    stroke-linejoin: round;
+  }
+  .blushlines {
+    fill: none;
+    stroke: #e0527c;
+    stroke-width: 2.6;
+    stroke-linecap: round;
   }
   .blush {
     fill: var(--glorp-blush);
     opacity: var(--blush);
     transition: opacity 0.3s;
   }
-  .tear-line {
-    fill: none;
-    stroke: #9fdcff;
-    stroke-width: 3;
-    stroke-linecap: round;
-    opacity: 0.9;
+  .welling {
+    fill: #a8e2ff;
+  }
+  .welling.rolling {
+    stroke: #5aaedb;
+    stroke-width: 1.6;
   }
   .heart-eye {
-    fill: #ff4f8b;
-    stroke: var(--glorp-eye);
-    stroke-width: 2;
     transform-box: fill-box;
     transform-origin: center;
     animation: heartbeat 0.7s ease-in-out infinite;
   }
+  .heart-eye path {
+    fill: #ff4f8b;
+    stroke: var(--glorp-eye);
+    stroke-width: 2;
+  }
+  .heart-eye ellipse {
+    fill: #fff;
+  }
   .star-eye {
-    fill: var(--glorp-orb);
-    stroke: var(--glorp-outline);
-    stroke-width: 2.2;
+    fill: #ffe45c;
+    stroke: #ffe45c;
+    stroke-width: 2.5;
     stroke-linejoin: round;
-    transform-box: fill-box;
-    transform-origin: center;
+    transform-box: view-box;
+    transform-origin: 0 0;
     animation: twinkle-eye 1.2s ease-in-out infinite;
   }
   .spiral {
     fill: none;
-    stroke: var(--glorp-eye);
-    stroke-width: 3.2;
+    stroke: var(--glorp-light);
+    stroke-width: 3;
     stroke-linecap: round;
-    transform-box: fill-box;
-    transform-origin: center;
+    transform-box: view-box;
+    transform-origin: 0 0;
     animation: spin360 0.9s linear infinite;
   }
   .shadow {
@@ -949,7 +1005,7 @@
   }
   @keyframes twinkle-eye {
     0%, 100% { transform: scale(1) rotate(0deg); }
-    50% { transform: scale(1.12) rotate(12deg); }
+    50% { transform: scale(1.08) rotate(12deg); }
   }
   @keyframes heartbeat {
     0%, 100% { transform: scale(1); }

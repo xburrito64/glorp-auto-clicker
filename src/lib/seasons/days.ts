@@ -24,7 +24,7 @@ export const letterLines = [
 
 export const patrickLines: Extras = {
   poke: [
-    L("no pinching! i'm wearing green!", F("wide", "open", { anim: "shake", fx: ["exclaim"] })),
+    L("no pinching! i'm wearing green!", F("wide", "wavy", { anim: "shake", fx: ["exclaim"] })),
     L("i AM the green", F("closed", "smirk", { anim: "nod", fx: ["sparkles"] })),
   ],
   idle: [
@@ -59,9 +59,9 @@ export const foolsLines: Extras = {
   onlyThisGreeting: true,
 };
 export const flipLines = [
-  L("I SAID DON'T PRESS IT", F("wide", "scream", { fx: ["exclaim"] }), 2800),
-  L("again?!", F("squint", "scream"), 2600),
-  L("whyyy", F("teary", "scream"), 2600),
+  L("I SAID DON'T PRESS IT", F("wide", "yell", { fx: ["exclaim"] }), 2800),
+  L("again?!", F("squint", "yell"), 2600),
+  L("whyyy", F("teary", "yell"), 2600),
 ];
 export const flippedBackLines = [L("…april fools?", F("spiral", "wavy", { anim: "sway", fx: ["dizzy"] }), 3000)];
 
@@ -150,7 +150,7 @@ export const halloweenLines: Extras = {
   onlyThisGreeting: true,
 };
 export const ghostLines = [
-  L("AAAH! a ghost!!", F("wide", "scream", { anim: "shiver", fx: ["exclaim", "sweat"] }), 3000),
+  L("AAAH! a ghost!!", F("wide", "yell", { anim: "shiver", fx: ["exclaim", "sweat"] }), 3000),
   L("oh, it's just gary", F("dots", "smirk", { anim: "nod" }), 3000),
   L("hi gary!", F("happy", "open", { anim: "hop" }), 2800),
 ];

@@ -5,7 +5,7 @@ import { L, n, type Extras } from "$lib/themes/glorp/lines";
 export const winterLines: Extras = {
   poke: [
     L("brrr-lorp!", F("squint", "wavy", { anim: "shiver", blush: 1 })),
-    L("your finger is cold!", F("wide", "scream", { anim: "shiver", fx: ["exclaim"] })),
+    L("your finger is cold!", F("wide", "yell", { anim: "shiver", fx: ["exclaim"] })),
     L("i'm 97% slime, 3% snowflake", F("closed", "smirk", { anim: "nod", fx: ["sparkles"] })),
     L("careful, i'm slightly frozen", F("dots", "wavy", { anim: "jiggle" })),
   ],
@@ -33,7 +33,7 @@ export const winterLines: Extras = {
     L("who needs a heater?!", F("squint", "grin", { fx: ["sweat"] })),
   ],
   welcomeBack: [
-    L("quick, close the door! brrr", F("squint", "open", { anim: "shiver" }), 3000),
+    L("quick, close the door! brrr", F("squint", "wavy", { anim: "shiver" }), 3000),
     L("you're back! i got snowed on", F("shiny", "open", { anim: "jiggle", fx: ["hearts"] }), 3000),
   ],
   greeting: [L("hi! it's snowing in here!", F("star", "open", { anim: "hop", fx: ["sparkles"] }), 3000)],
@@ -58,7 +58,7 @@ export const snowmanLines = [
   L("ooh, what are you building?", F("shiny", "open", { anim: "tilt", fx: ["question"] })),
   L("wait… are those ears?", F("wide", "cat", { anim: "nod", brows: "raised" })),
   L("it's ME! i love him!", F("heart", "open", { anim: "hop", fx: ["hearts"] }), 3200),
-  L("noooo! snow-glorp!", F("teary", "scream", { anim: "shake", brows: "worried" }), 3000),
+  L("noooo! snow-glorp!", F("teary", "yell", { anim: "shake", brows: "worried" }), 3000),
 ];
 
 export const christmasLines: Extras = {

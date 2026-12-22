@@ -45,6 +45,11 @@ Ideas still open: hold-down mode, click sequences over several saved spots, more
   in its own way: the snow-glorp swells, bursts and hits Glorp with a snowball, the hedgehog peeks once
   more, the spoon flies back to Glorp, rain fades, found eggs fly to the basket. New things need an
   exit too, not just an entrance.
+- **His face stays his** (went through all parts with Aaron, 22.12.2026). The basic face is the best one
+  because of the big, dark, shiny eyes and the little cat mouth, so every other face keeps them: stars and
+  spirals sit inside his eyes, and mouths have the cat shape. The kiss stays a "3" (his choice).
+  Mouths follow the feeling: `scream` is a huge happy mouth, only for joy; `yell` (corners down) is for
+  scared, angry, crying and sneezing; `yawn` is for yawning. Check both with the winter scarf on.
 - Falling things are a few big sheets, not single flakes: every moving part costs CPU.
 
 | Special day | When | He wears | To discover |
