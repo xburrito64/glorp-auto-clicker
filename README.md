@@ -25,7 +25,11 @@ Built with [Tauri 2](https://tauri.app) (Rust backend) and [Svelte 5](https://sv
 - Closing the window hides Glorp in the system tray (the hidden icons next to the clock)
 - Start with Windows, and optionally start hidden in the tray
 - Practically free in the tray: when nobody can see Glorp, nothing is drawn at all
-- Themes: Slime Meadow, Space Goo, Bubblegum
+- Themes: Slime Meadow, Space Goo, Bubblegum, and one for every season
+- **Follows the seasons** (if you like): spring, summer, autumn and winter each do something different
+  to Glorp, and it gets dark when it's dark outside. No internet or location needed
+- **Special days**: Glorp dresses up for Christmas, New Year, Valentine's Day, St. Patrick's Day, Easter,
+  April Fools', World UFO Day, Halloween and his own birthday, each with something to discover
 - Safety: Glorp never clicks on his own window
 
 ## Project layout
@@ -35,6 +39,8 @@ src/                      Svelte UI
   routes/+page.svelte     main screen (state, start/stop, countdown)
   lib/themes/             theme registry + mascots (add new themes here)
   lib/themes/glorp/       Glorp mascot component (animated SVG)
+  lib/seasons/            season and holiday dates, the sun, what Glorp says
+  lib/scenes/             season backgrounds and special day decorations
   lib/panels/             Speed / Mouse / Glorp tabs
   lib/components/         buttons, toggles, inputs...
   lib/api.ts              bridge to Rust (with a browser mock for UI previews)
@@ -54,6 +60,7 @@ npm install          # once
 npm run tauri dev    # run the app with hot reload
 npm run dev          # UI only in the browser (mock backend) at http://localhost:1420
 npm run tauri build  # build the installer
+npm test             # check season dates, holidays and sunset times
 npm run icons        # re-render icons after changing Glorp's look
 ```
 

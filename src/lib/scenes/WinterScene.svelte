@@ -1,8 +1,10 @@
 <!-- Glorp's winter: falling snow, his parked ufo, and a pile of snow that wants to be a snowman. -->
 <script lang="ts">
-  import type { Phase } from "$lib/seasons/sky";
+  import { snowmanLines } from "$lib/seasons/winter";
+  import Moon from "./Moon.svelte";
+  import type { SceneProps } from "./types";
 
-  let { phase, onsnowman }: { phase: Phase; onsnowman: (step: number) => void } = $props();
+  let { phase, day, say }: SceneProps = $props();
 
   const pine = (x: number, y: number, h: number) => {
     const w = h * 0.36;
@@ -19,13 +21,13 @@
   function build() {
     const at = step;
     step = (step + 1) % 4;
-    onsnowman(at);
+    say(snowmanLines[at]);
   }
 </script>
 
 <svg class="land" viewBox="0 0 376 196" preserveAspectRatio="none" aria-hidden="true">
   {#if phase === "night"}
-    <path class="moon" d="M334 40 a17 17 0 1 0 17 23 a14 14 0 0 1 -17 -23 Z" />
+    <Moon x={336} y={58} {day} />
   {/if}
   <path class="far" d="M0 140 Q50 104 112 132 Q170 92 236 128 Q300 100 376 134 V196 H0 Z" />
   {#each PINES as [x, y, h], i (i)}
@@ -84,7 +86,6 @@
   .ground { fill: var(--scene-ground); stroke: var(--scene-line); stroke-width: 1.5; }
   .tree { fill: var(--scene-tree); }
   .tree-snow { fill: var(--scene-ground); }
-  .moon { fill: #fff3c4; }
   .dome { fill: var(--scene-window); stroke: var(--scene-tree); stroke-width: 2; opacity: 0.95; }
   .dome-shine { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; }
   .saucer { fill: #a99be8; stroke: #6656ab; stroke-width: 2; }

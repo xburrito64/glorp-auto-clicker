@@ -6,7 +6,8 @@
 <script lang="ts">
   import { MOOD_FACES, type Expression } from "$lib/expression";
   import type { MascotProps } from "../index";
-  import Wardrobe, { orbSpot } from "./Wardrobe.svelte";
+  import { LEAF, LEAF_COLORS, PETAL } from "$lib/scenes/shapes";
+  import Wardrobe, { hidesAntenna, orbSpot } from "./Wardrobe.svelte";
 
   let { mood, cps, look, expression = null, held = false, outfit = {}, weather = null }: MascotProps = $props();
 
@@ -29,7 +30,12 @@
 
   const hat = $derived(outfit.hat);
   const orb = $derived(orbSpot(hat));
-  const pile = $derived(weather?.pile ?? 0);
+  const covered = $derived(hidesAntenna(hat));
+  const season = $derived(weather?.season);
+  const leaves = $derived(season === "autumn");
+  /** Snow or leaves on him. In summer the same number says how far he has melted. */
+  const pile = $derived(season === "winter" || leaves ? (weather?.pile ?? 0) : 0);
+  const melt = $derived(season === "summer" && !held ? (weather?.pile ?? 0) : 0);
   /** Where the chunks fly when he shakes the snow off: x, y, size. */
   const CHUNKS = [
     [-92, -20, 8], [-70, -52, 11], [-44, -30, 7], [-22, -68, 9], [6, -46, 6], [30, -70, 10], [52, -34, 8], [78, -50, 11], [98, -14, 7],
@@ -38,14 +44,18 @@
 
 {#snippet antenna()}
   <!-- With a hat on, the antenna is inside it and the orb is the pompom. -->
-  <g class="antenna" class:hatted={!!hat}>
-    {#if hat}
+  <g class="antenna" class:hatted={covered}>
+    {#if covered}
       <Wardrobe layer="hat" {hat} {pile} />
     {:else}
       <path d="M120 70 C117 52 124 40 131 28" class="stroke" stroke-width="4.5" fill="none" stroke-linecap="round" />
     {/if}
     <circle class="orb-glow" style="transform-origin:{orb.x}px {orb.y}px" cx={orb.x} cy={orb.y} r="20" fill="url(#glow-{uid})" />
-    <circle cx={orb.x} cy={orb.y} r="10" fill="url(#orb-{uid})" class="stroke" stroke-width="3" />
+    {#if hat === "heart"}
+      <path class="heart-orb" transform="translate({orb.x} {orb.y - 2}) scale(1.05)" d={HEART} />
+    {:else}
+      <circle cx={orb.x} cy={orb.y} r="10" fill="url(#orb-{uid})" class="stroke" stroke-width="3" />
+    {/if}
   </g>
 {/snippet}
 
@@ -78,20 +88,24 @@
     <ellipse class="shadow" cx="120" cy="214" rx="66" ry="9" />
 
     {#key expression?.id}
+      {#if melt > 0.2}
+        <path class="puddle" style="transform:scale({0.7 + 0.35 * melt}, {0.35 + 0.65 * melt})" d="M26 214 C30 202 58 203 78 204 C110 198 150 200 172 204 C196 202 216 206 215 215 C212 226 180 222 160 226 C130 231 96 228 74 224 C50 228 24 224 26 214 Z" />
+      {/if}
       <g class="jump">
+        <g class="melt" class:solid={melt === 0} style="transform:scale({1 + 0.17 * melt}, {1 - 0.25 * melt})">
         <g class="squish">
-          {#if !hat}{@render antenna()}{/if}
+          {#if !covered}{@render antenna()}{/if}
 
           <!-- ears -->
           <g class="ear ear-l">
             <path d="M58 106 C52 82 50 60 56 42 C58 35 65 34 69 38 C81 51 93 63 101 78 Z" class="fill-mid stroke" stroke-width="4" stroke-linejoin="round" />
             <path d="M65 94 C62 78 62 62 65 52 C75 62 83 70 89 80 Z" class="fill-ear" />
-            <Wardrobe layer="ear-l" {pile} />
+            <Wardrobe layer="ear-l" pile={leaves ? 0 : pile} />
           </g>
           <g class="ear ear-r">
             <path d="M182 106 C188 82 190 60 184 42 C182 35 175 34 171 38 C159 51 147 63 139 78 Z" class="fill-mid stroke" stroke-width="4" stroke-linejoin="round" />
             <path d="M175 94 C178 78 178 62 175 52 C165 62 157 70 151 80 Z" class="fill-ear" />
-            <Wardrobe layer="ear-r" {pile} />
+            <Wardrobe layer="ear-r" pile={leaves ? 0 : pile} />
           </g>
 
           <!-- body -->
@@ -109,12 +123,11 @@
           <ellipse cx="82" cy="98" rx="17" ry="9" fill="#fff" opacity="0.6" transform="rotate(-32 82 98)" />
           <circle cx="104" cy="86" r="4.5" fill="#fff" opacity="0.6" />
 
-          {#if outfit.scarf}<Wardrobe layer="scarf" />{/if}
-          {#if hat}
-            {@render antenna()}
-            <Wardrobe layer="brim" {hat} />
-          {/if}
-          <Wardrobe layer="snow" {hat} {pile} />
+          {#if outfit.scarf}<Wardrobe layer="scarf" scarf={outfit.scarf} />{/if}
+          {#if outfit.sprout}<Wardrobe layer="sprout" {hat} bloom={weather?.bloom ?? 3} />{/if}
+          {#if covered}{@render antenna()}{/if}
+          {#if hat}<Wardrobe layer="brim" {hat} />{/if}
+          <Wardrobe layer="snow" {hat} {pile} {leaves} />
 
           <g class="face">
             <!-- whiskers -->
@@ -230,7 +243,10 @@
             {:else}
               <path d="M110 150 Q115 157 120 151 Q125 157 130 150" class="mouth" />
             {/if}
+            {#if outfit.glasses || outfit.nose}<Wardrobe layer="face" glasses={outfit.glasses} nose={outfit.nose} down={mood === "clicking"} />{/if}
           </g>
+
+          {#if hat === "helmet" || outfit.box}<Wardrobe layer="front" {hat} box={outfit.box} />{/if}
 
           {#if fx.has("sweat")}
             <path class="sweat" d="M180 100 Q188 112 184 118 Q178 122 175 116 Q174 110 180 100 Z" />
@@ -250,9 +266,10 @@
             <circle class="drop d3" cx="120" cy="158" r="3.5" />
           {/if}
         </g>
+        </g>
       </g>
 
-      <Wardrobe layer="drift" {pile} />
+      <Wardrobe layer="drift" {pile} {leaves} />
 
       <!-- effects around glorp -->
       {#if fx.has("sparkles")}
@@ -301,7 +318,16 @@
       {/if}
     {/key}
 
-    {#if weather?.steam}
+    {#if weather?.turbo && leaves}
+      <g transform="translate(120 128) scale(1 0.36)">
+        <g class="orbit whirl">
+          {#each LEAF_COLORS as c, i (c)}
+            <path d={LEAF} style="fill:{c}" transform="rotate({i * 72}) translate(0 -112) rotate({i * 50}) scale(1.3 3)" />
+          {/each}
+        </g>
+      </g>
+    {/if}
+    {#if weather?.turbo && season === "winter"}
       <g class="steam">
         <path d="M74 62 q-9 -9 0 -18 t0 -18" /><path d="M120 54 q-9 -9 0 -18 t0 -18" /><path d="M166 62 q-9 -9 0 -18 t0 -18" />
       </g>
@@ -310,7 +336,20 @@
       {#key weather.shaken}
         <g class="chunks" style="--chunk:{0.55 + 0.5 * weather.chunk}">
           {#each CHUNKS as [x, y, size], i (i)}
-            <circle cx={120 + x * 0.35} cy="58" r={size} style="--dx:{x}px; --dy:{y}px" />
+            {#if season === "winter"}
+              <circle class="bit" cx={120 + x * 0.35} cy="58" r={size} style="--dx:{x}px; --dy:{y}px" />
+            {:else if season === "summer"}
+              <circle class="bit goo" cx={120 + x * 0.6} cy="150" r={size * 0.8} style="--dx:{x}px; --dy:{y}px" />
+            {:else}
+              <g class="bit" style="--dx:{x * 1.2}px; --dy:{y}px">
+                <path
+                  d={leaves ? LEAF : PETAL}
+                  class={leaves ? "leaf-bit" : "petal-bit"}
+                  style={leaves ? `fill:${LEAF_COLORS[i % 5]}` : ""}
+                  transform="translate({120 + x * 0.35} {leaves ? 62 : 150}) rotate({x * 3}) scale({size / 7})"
+                />
+              </g>
+            {/if}
           {/each}
         </g>
       {/key}
@@ -577,6 +616,7 @@
     animation: shiver 0.1s linear 10;
   }
   .anim-spin .jump {
+    transform-origin: 120px 138px;
     animation: spin-hop 0.85s cubic-bezier(0.3, 0, 0.3, 1);
   }
   .anim-hop .jump {
@@ -697,7 +737,43 @@
     fill: var(--stop);
   }
 
-  .chunks circle {
+  .heart-orb {
+    fill: #ff4f8b;
+    stroke: #a8265a;
+    stroke-width: 2.6;
+  }
+  .melt {
+    transform-origin: 120px 212px;
+    transition: transform 1s ease-in-out;
+  }
+  .melt.solid {
+    transition-duration: 0.25s;
+  }
+  .puddle {
+    fill: var(--glorp-mid);
+    stroke: var(--glorp-outline);
+    stroke-width: 4;
+    transform-origin: 120px 212px;
+    transition: transform 1s ease-in-out;
+  }
+  .whirl {
+    animation-duration: 0.8s;
+  }
+  .whirl path,
+  .leaf-bit {
+    stroke: #8f3f1f;
+    stroke-width: 1;
+  }
+  .petal-bit {
+    fill: #ffb3d1;
+    stroke: #d9709f;
+    stroke-width: 1;
+  }
+  .chunks .bit.goo {
+    fill: var(--glorp-mid);
+    stroke: var(--glorp-outline);
+  }
+  .chunks .bit {
     fill: #fff;
     stroke: #b3cdea;
     stroke-width: 2;

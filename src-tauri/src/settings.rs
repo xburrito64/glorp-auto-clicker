@@ -61,6 +61,9 @@ pub struct Settings {
     pub seasons_asked: bool,
     /// The last season Glorp showed arriving, like "2026-winter".
     pub season_seen: String,
+    /// Christmas: the day the last present was opened, and what was in each one so far ("hug" once he has it all).
+    pub gift_day: String,
+    pub gifts: Vec<String>,
     pub autostart: bool,
     pub start_minimized: bool,
 }
@@ -86,6 +89,8 @@ impl Default for Settings {
             special_days: true,
             seasons_asked: true,
             season_seen: String::new(),
+            gift_day: String::new(),
+            gifts: Vec::new(),
             autostart: false,
             start_minimized: false,
         }
@@ -157,10 +162,11 @@ mod tests {
 
     #[test]
     fn choices_about_seasons_survive_a_restart() {
-        let mine = Settings { special_days: false, season_seen: "2026-winter".into(), ..Default::default() };
+        let mine = Settings { special_days: false, season_seen: "2026-winter".into(), gifts: vec!["star".into()], ..Default::default() };
         let back = parse(&serde_json::to_string(&mine).unwrap()).unwrap();
         assert!(back.follow_seasons && !back.special_days && back.seasons_asked);
         assert_eq!(back.season_seen, "2026-winter");
+        assert_eq!(back.gifts, ["star"]);
     }
 
     #[test]

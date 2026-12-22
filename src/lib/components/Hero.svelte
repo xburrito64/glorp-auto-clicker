@@ -1,9 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { Expression } from "$lib/expression";
+  import type { Expression, Reaction } from "$lib/expression";
   import { isDark, type Outfit, type Theme, type Weather } from "$lib/themes";
   import type { Phase } from "$lib/seasons/sky";
   import type { SpecialDay } from "$lib/seasons/calendar";
+  import { growLines, rainbowLines, rainLines } from "$lib/seasons/spring";
+  import type { Gift } from "$lib/seasons/winter";
+  import AutumnScene from "$lib/scenes/AutumnScene.svelte";
+  import SpringScene from "$lib/scenes/SpringScene.svelte";
+  import SummerScene from "$lib/scenes/SummerScene.svelte";
   import WinterScene from "$lib/scenes/WinterScene.svelte";
   import Festive from "$lib/scenes/Festive.svelte";
   import type { Mood } from "$lib/types";
@@ -21,8 +26,11 @@
     onpoke,
     onpet,
     onsqueeze,
-    onsnowman,
-    ongift,
+    year,
+    gifts,
+    giftsWaiting,
+    onunpack,
+    onsay,
     onanswer,
   }: {
     theme: Theme;
@@ -37,13 +45,20 @@
     expression: Expression | null;
     /** Increments whenever new clicks happened, to spawn little click rings. */
     pulse: number;
-    onpoke: (snowy: boolean) => void;
+    /** Covered: snow or leaves lay on him, or he had melted, and it all came off. */
+    onpoke: (covered: boolean) => void;
     /** Mouse rubbed back and forth over the mascot. */
     onpet: () => void;
     /** "long" fires while still held; "release" when a long squeeze is let go. */
     onsqueeze: (phase: "long" | "release") => void;
-    onsnowman: (step: number) => void;
-    ongift: () => void;
+    /** This year, for birthdays. */
+    year: number;
+    /** Christmas: what's been unpacked, and how many presents are still closed. */
+    gifts: Gift[];
+    giftsWaiting: number;
+    onunpack: (gift: Gift | null) => void;
+    /** Something in the scene gives him something to say. */
+    onsay: (r: Reaction) => void;
     onanswer: (yes: boolean) => void;
   } = $props();
 
@@ -72,6 +87,7 @@
     if (longPress) {
       skipNextClick = true;
       onsqueeze("release");
+      shakeOff();
     }
   }
 
@@ -81,6 +97,7 @@
       return;
     }
     onpoke(pile > 0.45);
+    shakeOff();
   }
 
   // ---- petting: rub the mouse left and right over the mascot
@@ -132,11 +149,16 @@
     };
   }
 
-  // ---- snow: it settles on him while he sits still, and flies off when he really moves
+  // ---- snow and leaves settle on him while he sits still. In summer he slowly melts instead.
+  // Only you get it off him (a click, a squeeze, or starting to click): moving the mouse over him
+  // wakes him up, but must never make it vanish.
   const SNOW_FULL_SECS = 70;
   const TURBO_CPS = 50;
-  const SHAKES_OFF = new Set(["poke", "jiggle", "hop", "spin", "shake", "boing"]);
-  const snowing = $derived(theme.season === "winter");
+  const season = $derived(theme.season);
+  const snowing = $derived(season === "winter");
+  const piles = $derived(snowing || season === "autumn" || season === "summer");
+  /** Awake he only gets a little soft in the sun; the rest happens in his sleep. */
+  const mostAwake = $derived(season === "summer" ? 0.5 : 1);
   const turbo = $derived(mood === "clicking" && cps >= TURBO_CPS);
   let pile = $state(0);
   let shaken = $state(0);
@@ -144,14 +166,14 @@
 
   function shakeOff() {
     if (pile > 0.12) {
-      chunk = Math.min(1, pile);
+      chunk = pile;
       shaken += 1;
     }
     pile = 0;
   }
 
   $effect(() => {
-    if (!snowing) {
+    if (!piles) {
       pile = 0;
       return;
     }
@@ -159,13 +181,13 @@
       if (document.hidden) return;
       if (mood === "clicking") return;
       // Fast asleep, he slowly gets snowed in.
-      pile = Math.min(mood === "sleepy" ? 1.6 : 1, Math.max(pile, pile + 1 / SNOW_FULL_SECS));
+      pile = Math.max(pile, Math.min(mood === "sleepy" ? 1.6 : mostAwake, pile + 1 / SNOW_FULL_SECS));
     }, 1000);
     // He was out there the whole time you were gone.
     let hiddenAt = Date.now();
     const visibility = () => {
       if (document.hidden) hiddenAt = Date.now();
-      else pile = Math.max(pile, Math.min(1, (Date.now() - hiddenAt) / 1000 / SNOW_FULL_SECS));
+      else pile = Math.max(pile, Math.min(mostAwake, (Date.now() - hiddenAt) / 1000 / SNOW_FULL_SECS));
     };
     document.addEventListener("visibilitychange", visibility);
     return () => {
@@ -176,14 +198,21 @@
 
   $effect(() => {
     const anim = expression?.id !== undefined ? expression.anim : undefined;
-    if (anim && SHAKES_OFF.has(anim)) untrack(shakeOff);
+    if (anim && expression?.fx?.includes("droplets")) untrack(() => season === "spring" && sneeze());
   });
 
-  // Clicking shakes it off too, but at turbo speed he gets so hot that it melts instead.
+  // Woken up while buried: he'd like some help.
+  let slept = false;
+  $effect(() => {
+    if (slept && mood === "idle") untrack(() => pile > 1.05 && theme.stuck && onsay(theme.stuck));
+    slept = mood === "sleepy";
+  });
+
+  // Clicking shakes it off too, but at turbo speed he gets so hot that snow melts instead.
   $effect(() => {
     if (mood !== "clicking") return;
     const timer = setTimeout(() => {
-      if (!turbo) shakeOff();
+      if (!(turbo && snowing)) shakeOff();
     }, 450);
     return () => clearTimeout(timer);
   });
@@ -193,8 +222,75 @@
     return () => clearInterval(timer);
   });
 
-  const outfit = $derived<Outfit>({ ...theme.outfit, ...special?.outfit });
-  const weather = $derived<Weather | null>(snowing ? { pile, shaken, chunk, steam: turbo } : null);
+  const outfit = $derived<Outfit>({
+    ...theme.outfit,
+    ...special?.outfit,
+    ...(special?.id === "christmas" ? { nose: gifts.includes("nose"), box: gifts.includes("box") } : {}),
+  });
+
+  // ---- spring: the sprout on his head grows with the clicks and the rain, until a sneeze blows the petals off
+  const GROWS_AT = [20, 60, 130];
+  let growth = $state(0);
+  const bloom = $derived(GROWS_AT.filter((at) => growth >= at).length);
+  const flowerShows = $derived(!!outfit.sprout && !outfit.hat);
+
+  function grow(by: number) {
+    const before = bloom;
+    growth = Math.min(GROWS_AT[2], growth + by);
+    if (bloom > before && growLines[bloom] && flowerShows) onsay(growLines[bloom]);
+  }
+  $effect(() => {
+    if (pulse > 0 && season === "spring") untrack(() => mood === "clicking" && grow(1));
+  });
+  function sneeze() {
+    if (bloom < 3 || !flowerShows) return;
+    chunk = 0.7;
+    shaken += 1;
+    growth = 0;
+  }
+
+  // A shower now and then, and a rainbow after it.
+  const RAIN_MS = 22_000;
+  const RAINBOW_MS = 25_000;
+  let raining = $state(false);
+  let rainbow = $state(false);
+  $effect(() => {
+    if (season !== "spring") return;
+    let timer: ReturnType<typeof setTimeout>;
+    const clearSky = (ms: number) => (timer = setTimeout(rain, ms));
+    const rain = () => {
+      if (document.hidden) return clearSky(60_000);
+      raining = true;
+      onsay(rainLines[Math.floor(Math.random() * rainLines.length)]);
+      timer = setTimeout(stop, RAIN_MS);
+    };
+    const stop = () => {
+      raining = false;
+      grow(45);
+      if (phase === "night") return clearSky(300_000);
+      rainbow = true;
+      if (!document.hidden && bloom < 3) onsay(rainbowLines[0]);
+      timer = setTimeout(() => {
+        rainbow = false;
+        clearSky(240_000 + Math.random() * 180_000);
+      }, RAINBOW_MS);
+    };
+    untrack(() => clearSky(80_000 + Math.random() * 60_000));
+    return () => {
+      clearTimeout(timer);
+      raining = rainbow = false;
+    };
+  });
+
+  // ---- special days can do things with him
+  const STUNT_MS = 3000;
+  let doing = $state<"beam" | "flip" | null>(null);
+  function stunt(what: "beam" | "flip") {
+    doing = what;
+    setTimeout(() => (doing = null), STUNT_MS);
+  }
+
+  const weather = $derived<Weather | null>(season ? { season, pile, shaken, chunk, turbo, bloom } : null);
 
   const bubbles = [
     { l: 8, s: 14, d: 9, delay: 0 },
@@ -220,28 +316,29 @@
 <svelte:window onmousemove={track} />
 <svelte:document onmouseleave={() => (look = { x: 0, y: 0 })} />
 
-<div class="hero">
+<div class="hero" class:beaming={doing === "beam"} class:flipped={doing === "flip"}>
+  <div class="world">
   {#if isDark(theme, phase)}
     {#each stars as s, i (i)}
       <span class="star" style="left:{s.l}%; top:{s.t}%; animation-duration:{s.d}s"></span>
     {/each}
   {/if}
   {#if snowing}
-    <WinterScene {phase} {onsnowman} />
+    <WinterScene {phase} day={special?.id ?? null} say={onsay} />
+  {:else if season === "spring"}
+    <SpringScene {phase} day={special?.id ?? null} say={onsay} {raining} {rainbow} />
+  {:else if season === "summer"}
+    <SummerScene {phase} day={special?.id ?? null} say={onsay} />
+  {:else if season === "autumn"}
+    <AutumnScene {phase} day={special?.id ?? null} say={onsay} />
   {:else}
     {#each bubbles as b, i (i)}
       <span class="bubble" style="left:{b.l}%; width:{b.s}px; height:{b.s}px; animation-duration:{b.d}s; animation-delay:{b.delay}s"></span>
     {/each}
   {/if}
   {#if special}
-    {#key special.id}<Festive day={special.id} lit={pulse} clicking={mood === "clicking"} {ongift} />{/key}
+    {#key special.id}<Festive day={special.id} {phase} {season} say={onsay} lit={pulse} clicking={mood === "clicking"} {year} {gifts} {giftsWaiting} {onunpack} {stunt} />{/key}
   {/if}
-
-  <div class="speech" class:shout={mood === "clicking" || mood === "celebrate"}>
-    {#key speech}
-      <span class="speech-text">{speech}</span>
-    {/key}
-  </div>
 
   <div class="stage" bind:this={stage}>
     {#each rings as r (r.id)}
@@ -260,6 +357,13 @@
     >
       <Mascot {mood} {cps} {look} {expression} {held} {outfit} {weather} />
     </button>
+  </div>
+  </div>
+
+  <div class="speech" class:shout={mood === "clicking" || mood === "celebrate"}>
+    {#key speech}
+      <span class="speech-text">{speech}</span>
+    {/key}
   </div>
 
   {#if asking}
@@ -284,6 +388,30 @@
     align-items: flex-end;
     justify-content: center;
     box-shadow: inset 0 0 0 1px var(--border);
+  }
+  /* Everything but what he says, so the lot can be turned upside down. */
+  .world {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .flipped .world {
+    animation: flip 3s ease-in-out;
+  }
+  .flipped .speech {
+    top: auto;
+    bottom: 14px;
+  }
+  .flipped .speech::after {
+    display: none;
+  }
+  .beaming .stage {
+    animation: beamed 3s ease-in-out;
+  }
+  .beaming .speech {
+    opacity: 0;
   }
   .stage {
     position: relative;
@@ -406,6 +534,21 @@
     pointer-events: none;
   }
 
+  @keyframes flip {
+    0% { transform: rotate(0); }
+    16% { transform: rotate(190deg); }
+    22%, 80% { transform: rotate(180deg); }
+    100% { transform: rotate(360deg); }
+  }
+  @keyframes beamed {
+    0%, 20% { transform: translateY(0) scale(1); opacity: 1; }
+    28% { transform: translateY(-8px) scale(0.98) rotate(-5deg); opacity: 1; }
+    46% { transform: translateY(-80px) scale(0.3) rotate(16deg); opacity: 1; }
+    50%, 60% { transform: translateY(-104px) scale(0.05); opacity: 0; }
+    64% { transform: translateY(-80px) scale(0.3) rotate(-16deg); opacity: 1; }
+    82% { transform: translateY(0) scale(1.04, 0.94); }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+  }
   @keyframes pop {
     0% { transform: scale(0.6); opacity: 0; }
     100% { transform: scale(1); opacity: 1; }

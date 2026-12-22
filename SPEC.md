@@ -7,20 +7,8 @@ How it's built and how to run it: see [README.md](README.md).
 
 **0.2.1** (22.12.2026, released): Glorp costs practically nothing while he's in the tray or minimized.
 
-**0.3.0, in progress: the seasons.** Finished and on Aaron's PC, waiting for his verdict: winter, Christmas,
-New Year, day/sunset/night, the switches, the arrival of a season and Glorp's one-time question.
-Release 0.3.0 once all four seasons are in.
-
-Still to make, in winter's style:
-
-- **Spring:** petals, now and then a rain shower. A sprout grows on his head and blooms as you click;
-  his "achoo!" blows the petals away.
-- **Summer:** sun, fireflies in the evening, sunglasses. He slowly melts into a happy puddle and pulls
-  himself together when needed.
-- **Autumn:** falling leaves, warm orange. Leaves land on him; he sleeps in a leaf pile with only his
-  ears sticking out.
-- **More special days** (Aaron: "easter, valentines day and like all the holidays"): Valentine's Day,
-  Easter, Halloween and more. Each one has its own outfit, lines and something to discover.
+**0.3.0, finished but not released: the seasons.** All four seasons and nine special days are in.
+Aaron saw and liked winter; the rest is waiting for his verdict. Release once he says yes.
 
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
 
@@ -47,8 +35,31 @@ Ideas still open: hold-down mode, click sequences over several saved spots, more
   permission. Three looks: day, sunset/sunrise, night.
 - A new season arrives in front of you: he starts in the old look and a gust brings the new one.
 - Special days sit on top of any theme, have their own switch, and can be tried on early in his tab.
-  Christmas is December 18-26, New Year December 31 and January 1.
-- Falling snow is two big sheets, not single flakes: every moving part costs CPU.
+- What each season does to him: in **winter** snow piles up on him, in **spring** a sprout on his head
+  grows with clicks and rain until an "achoo!" blows the petals off, in **summer** he melts into a
+  puddle, in **autumn** leaves bury him.
+- **Only a click gets it off him** (or a squeeze, or starting to click), with a burst. Hovering wakes him
+  but must never make it vanish (Aaron noticed, 22.12.2026); woken while buried, he asks to be freed.
+- Each season has something to discover in the scene: snowman, garden, beach ball, rustling leaf heap.
+- Falling things are a few big sheets, not single flakes: every moving part costs CPU.
+
+| Special day | When | He wears | To discover |
+|---|---|---|---|
+| Christmas | Dec 18-26 | Santa hat | a present for every day |
+| New Year | Dec 31, Jan 1 | party hat | fireworks, countdown |
+| Valentine's Day | Feb 14 | bow, heart antenna | a letter |
+| St. Patrick's Day | Mar 17 | green hat | pot of chocolate gold |
+| Easter | Good Friday to Easter Monday | bunny ears | five hidden eggs |
+| April Fools' | Apr 1 (Easter wins if both) | nose and moustache | "do not press" |
+| World UFO Day | Jul 2 | glass helmet | cousin Blorp beams him up |
+| Glorp's birthday | Oct 3 (0.1.0 came out) | crown | cake, a candle per year |
+| Halloween | Oct 25-31 | witch hat | a ghost in the pumpkin |
+
+- **Presents really have something in them** (Aaron missed that in the first version). Seven things,
+  each stays until December 26: in the scene, or worn (red nose, cardboard box). Days he wasn't opened
+  aren't lost: their presents wait. Once he has it all, they're full of hugs. Trying Christmas on
+  early gives pretend presents that aren't saved.
+- The moon wears a little hat on special days (Aaron's idea).
 
 Where: `src/lib/seasons` (dates, sun, lines), `src/lib/scenes` (backgrounds, decorations),
 `src/lib/themes/glorp/Wardrobe.svelte` (clothes, snow on him), colors in `src/lib/themes/index.ts`.

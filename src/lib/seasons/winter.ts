@@ -1,5 +1,5 @@
 // What Glorp says in winter, at Christmas and on New Year's.
-import { F } from "$lib/expression";
+import { F, type Reaction } from "$lib/expression";
 import { L, n, type Extras } from "$lib/themes/glorp/lines";
 
 export const winterLines: Extras = {
@@ -81,13 +81,22 @@ export const christmasLines: Extras = {
   onlyThisGreeting: true,
 };
 
-/** Opening the present. One of these is inside. */
-export const giftLines = [
-  L("socks! i have no feet. i love them!", F("heart", "open", { anim: "hop", fx: ["hearts"] }), 3600),
-  L("it's… more slime! my favorite!", F("star", "open", { anim: "spin", fx: ["sparkles"] }), 3600),
-  L("a tiny mouse! to click with!", F("star", "scream", { anim: "hop", fx: ["sparkles"] }), 3600),
-  L("it's empty? oh! it's a new box!", F("heart", "cat", { anim: "jiggle", fx: ["hearts"] }), 3600),
-];
+/** What can be in the presents: one for every day of Christmas, and everything found stays until it's over. */
+export const GIFTS = ["slime", "nose", "mouse", "box", "star", "socks", "cane"] as const;
+export type Gift = (typeof GIFTS)[number];
+
+export const giftLines: Record<Gift | "hug" | "tomorrow" | "all", Reaction> = {
+  slime: L("a baby slime! i'll call him blip!", F("heart", "scream", { anim: "hop", fx: ["hearts"] }), 3800),
+  nose: L("a red nose! it GLOWS!", F("star", "open", { anim: "spin", fx: ["sparkles"] }), 3600),
+  mouse: L("a tiny mouse! to click with me!", F("star", "scream", { anim: "hop", fx: ["sparkles"] }), 3600),
+  box: L("a box!! if i fits, i sits", F("heart", "cat", { anim: "jiggle", fx: ["hearts"] }), 3800),
+  star: L("a star! right to the top with it!", F("star", "open", { anim: "hop", fx: ["sparkles"] }), 3600),
+  socks: L("socks! i have no feet. i love them!", F("heart", "open", { anim: "hop", fx: ["hearts"] }), 3800),
+  cane: L("a candy cane! as big as me!", F("star", "tongue", { anim: "hop", fx: ["sparkles"] }), 3600),
+  hug: L("it's full of hugs!", F("heart", "open", { anim: "sway", fx: ["hearts"], blush: 1 }), 3800),
+  all: L("i got everything i wanted. and you!", F("heart", "cat", { anim: "sway", fx: ["hearts"], blush: 1 }), 3600),
+  tomorrow: L("tomorrow there's a new one!", F("shiny", "cat", { anim: "nod" }), 3000),
+};
 
 export const newYearLines: Extras = {
   poke: [
@@ -105,3 +114,6 @@ export const newYearLines: Extras = {
   ],
   onlyThisGreeting: true,
 };
+
+/** Woken up without being freed. */
+export const snowedInLine = L("mmf! i'm snowed in! click me free!", F("wide", "wavy", { fx: ["exclaim"] }), 5000);

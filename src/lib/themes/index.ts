@@ -4,28 +4,41 @@
 import type { Component } from "svelte";
 import Glorp from "./glorp/Glorp.svelte";
 import { glorpLines, type Extras, type Lines } from "./glorp/lines";
-import type { Expression } from "$lib/expression";
+import type { Expression, Reaction } from "$lib/expression";
 import type { Phase } from "$lib/seasons/sky";
 import type { Season } from "$lib/seasons/calendar";
-import { winterLines } from "$lib/seasons/winter";
+import { autumnArrives, autumnLines, buriedLine, leavesOffLines } from "$lib/seasons/autumn";
+import { springArrives, springLines } from "$lib/seasons/spring";
+import { puddleLine, summerArrives, summerLines, unmeltLines } from "$lib/seasons/summer";
+import { snowedInLine, snowOffLines, winterArrives, winterLines } from "$lib/seasons/winter";
 import type { Mood } from "$lib/types";
 
 /** What the mascot has on. */
 export interface Outfit {
-  hat?: "santa" | "party";
-  scarf?: boolean;
+  hat?: "santa" | "party" | "heart" | "lucky" | "bunny" | "helmet" | "crown" | "witch";
+  /** Shades sit on his forehead and come down for work. */
+  glasses?: "shades" | "disguise";
+  scarf?: "red" | "mustard";
+  /** Something's growing on his head. */
+  sprout?: boolean;
+  /** Christmas presents he wears. */
+  nose?: boolean;
+  box?: boolean;
 }
 
 /** What the weather is doing to the mascot. */
 export interface Weather {
-  /** Snow lying on him: 0 = none, 1 = a proper pile, up to 1.6 = snowed in. */
+  season: Season;
+  /** Snow or leaves on him, or how melted he is: 0 = none, 1 = properly, up to 1.6 = buried or a puddle. */
   pile: number;
-  /** Goes up each time the snow flies off. */
+  /** Goes up each time it all flies off. */
   shaken: number;
-  /** How much snow flew off that time. */
+  /** How much flew off that time. */
   chunk: number;
-  /** Clicking so fast that he's steaming. */
-  steam: boolean;
+  /** Clicking really fast: steam in winter, a whirl of leaves in autumn. */
+  turbo: boolean;
+  /** The flower on his head, 0..3: sprout, leaves, bud, bloom. */
+  bloom: number;
 }
 
 export interface MascotProps {
@@ -59,6 +72,12 @@ export interface Theme {
   outfit?: Outfit;
   /** Seasonal lines, mixed in with `lines`. */
   extras?: Extras;
+  /** Said when this season blows in. */
+  arrives?: Reaction[];
+  /** Said when he's poked and all the snow (or leaves, or melting) comes off. */
+  shakeOff?: Reaction[];
+  /** Said when he wakes up buried (or as a puddle) and needs a click to get out. */
+  stuck?: Reaction;
 }
 
 const glorpGreen = {
@@ -182,6 +201,253 @@ export const themes: Theme[] = [
     },
   },
   {
+    id: "spring",
+    name: "Spring",
+    blurb: "flowers, and one on his head",
+    dark: false,
+    mascot: Glorp,
+    lines: glorpLines,
+    season: "spring",
+    outfit: { sprout: true },
+    extras: springLines,
+    arrives: springArrives,
+    vars: {
+      ...glorpGreen,
+      "bg-1": "#fff8fb",
+      "bg-2": "#eef9e6",
+      "hero-1": "#a8dcff",
+      "hero-2": "#fdeaf4",
+      surface: "#ffffff",
+      "surface-2": "#fbf4f6",
+      "surface-3": "#f3e6ec",
+      text: "#3f3a2f",
+      "text-soft": "#776f66",
+      muted: "#a79d95",
+      primary: "#8ed04c",
+      "primary-2": "#5da52b",
+      "primary-text": "#ffffff",
+      accent: "#ff9cc4",
+      "accent-2": "#b9a4ff",
+      stop: "#ff7a9c",
+      "stop-2": "#ea4b7a",
+      border: "#f2dfe7",
+      shadow: "104 74 84",
+      bubble: "#ffffff",
+      particle: "#ffb8d6",
+      "scene-far": "#cdeac0",
+      "scene-mid": "#b4e29a",
+      "scene-ground": "#94d674",
+      "scene-line": "#74bd58",
+      "scene-tree": "#ffb3d1",
+      "scene-window": "#d8f4ff",
+    },
+    glow: {
+      "hero-1": "#b7a0e6",
+      "hero-2": "#ffd0b8",
+      "scene-far": "#d8bfe0",
+      "scene-mid": "#c5cfa0",
+      "scene-ground": "#a5cc7c",
+      "scene-line": "#84ad62",
+      "scene-tree": "#ff9ec2",
+      "scene-window": "#ffe9a0",
+    },
+    night: {
+      "bg-1": "#1d1a33",
+      "bg-2": "#2b2145",
+      "hero-1": "#1f2150",
+      "hero-2": "#654a8c",
+      surface: "#2f284f",
+      "surface-2": "#39315d",
+      "surface-3": "#453b6c",
+      text: "#fbf0f8",
+      "text-soft": "#d3bfdc",
+      muted: "#9a88ad",
+      primary: "#a9e46c",
+      "primary-2": "#6dba3c",
+      "primary-text": "#17260c",
+      accent: "#ff9cc4",
+      "accent-2": "#b9a4ff",
+      stop: "#ff7a9f",
+      "stop-2": "#e64c82",
+      border: "#4a3f70",
+      shadow: "8 4 24",
+      bubble: "#443a6b",
+      particle: "#ffb8d6",
+      "scene-far": "#3d3f70",
+      "scene-mid": "#3f6a68",
+      "scene-ground": "#4f8a62",
+      "scene-line": "#3c7050",
+      "scene-tree": "#b9729f",
+      "scene-window": "#ffe27a",
+    },
+  },
+  {
+    id: "summer",
+    name: "Summer",
+    blurb: "beach, shades, slightly melted",
+    dark: false,
+    mascot: Glorp,
+    lines: glorpLines,
+    season: "summer",
+    outfit: { glasses: "shades" },
+    extras: summerLines,
+    arrives: summerArrives,
+    shakeOff: unmeltLines,
+    stuck: puddleLine,
+    vars: {
+      ...glorpGreen,
+      "bg-1": "#fffdf3",
+      "bg-2": "#dff5fb",
+      "hero-1": "#55c0f3",
+      "hero-2": "#d6f5ff",
+      surface: "#ffffff",
+      "surface-2": "#f2fafb",
+      "surface-3": "#dff0f3",
+      text: "#17414d",
+      "text-soft": "#4d7580",
+      muted: "#86a5ad",
+      primary: "#2cc5d2",
+      "primary-2": "#0f93a8",
+      "primary-text": "#ffffff",
+      accent: "#ff9d7a",
+      "accent-2": "#8fa4ff",
+      stop: "#ff7568",
+      "stop-2": "#e84a48",
+      border: "#cfe8ed",
+      shadow: "14 78 96",
+      bubble: "#ffffff",
+      particle: "#8fe3ee",
+      "scene-far": "#2bb0d6",
+      "scene-mid": "#5cd0e2",
+      "scene-ground": "#ffe5ab",
+      "scene-line": "#efc77e",
+      "scene-tree": "#3fa66a",
+      "scene-window": "#e6fbff",
+    },
+    glow: {
+      "hero-1": "#ff9a7c",
+      "hero-2": "#ffe0a0",
+      "scene-far": "#c56f94",
+      "scene-mid": "#f0a08c",
+      "scene-ground": "#ffd6a0",
+      "scene-line": "#e6ac74",
+      "scene-tree": "#5f7a5c",
+      "scene-window": "#ffe9a0",
+    },
+    night: {
+      "bg-1": "#0c1d33",
+      "bg-2": "#123248",
+      "hero-1": "#121f55",
+      "hero-2": "#3a6ea8",
+      surface: "#173450",
+      "surface-2": "#1e4060",
+      "surface-3": "#285072",
+      text: "#eafaff",
+      "text-soft": "#a9cddb",
+      muted: "#7396a8",
+      primary: "#52dbe6",
+      "primary-2": "#22a6bd",
+      "primary-text": "#07252d",
+      accent: "#ffa588",
+      "accent-2": "#9fb0ff",
+      stop: "#ff7a7f",
+      "stop-2": "#e34d5c",
+      border: "#28506f",
+      shadow: "2 10 24",
+      bubble: "#234a6b",
+      particle: "#8fe3ee",
+      "scene-far": "#1c4a86",
+      "scene-mid": "#2f6da6",
+      "scene-ground": "#8d86ae",
+      "scene-line": "#6f6a96",
+      "scene-tree": "#1f4a50",
+      "scene-window": "#ffe27a",
+    },
+  },
+  {
+    id: "autumn",
+    name: "Autumn",
+    blurb: "leaves, leaves, and a cozy scarf",
+    dark: false,
+    mascot: Glorp,
+    lines: glorpLines,
+    season: "autumn",
+    outfit: { scarf: "mustard" },
+    extras: autumnLines,
+    arrives: autumnArrives,
+    shakeOff: leavesOffLines,
+    stuck: buriedLine,
+    vars: {
+      ...glorpGreen,
+      "bg-1": "#fffaf1",
+      "bg-2": "#fdecd7",
+      "hero-1": "#ffd08c",
+      "hero-2": "#fff1d8",
+      surface: "#ffffff",
+      "surface-2": "#fdf5ea",
+      "surface-3": "#f6e6d1",
+      text: "#4d2f1d",
+      "text-soft": "#836450",
+      muted: "#b0957f",
+      primary: "#f59a43",
+      "primary-2": "#db6a20",
+      "primary-text": "#ffffff",
+      accent: "#ff9b8a",
+      "accent-2": "#b79ae8",
+      stop: "#ec5f6a",
+      "stop-2": "#cc3b50",
+      border: "#f1ddc4",
+      shadow: "110 62 24",
+      bubble: "#ffffff",
+      particle: "#f7b867",
+      "scene-far": "#f3b877",
+      "scene-mid": "#eda055",
+      "scene-ground": "#e2934a",
+      "scene-line": "#bf6d30",
+      "scene-tree": "#d9602f",
+      "scene-window": "#e4f6ff",
+    },
+    glow: {
+      "hero-1": "#c77b9c",
+      "hero-2": "#ffc48a",
+      "scene-far": "#cf8079",
+      "scene-mid": "#d07b50",
+      "scene-ground": "#c9773f",
+      "scene-line": "#9f5529",
+      "scene-tree": "#a94434",
+      "scene-window": "#ffe9a0",
+    },
+    night: {
+      "bg-1": "#21152a",
+      "bg-2": "#33202d",
+      "hero-1": "#27184a",
+      "hero-2": "#93505a",
+      surface: "#38253a",
+      "surface-2": "#442e45",
+      "surface-3": "#533a52",
+      text: "#fff2e6",
+      "text-soft": "#dcbfb8",
+      muted: "#a58792",
+      primary: "#ffb365",
+      "primary-2": "#ea8233",
+      "primary-text": "#331505",
+      accent: "#ff9b8a",
+      "accent-2": "#b79ae8",
+      stop: "#ff6f82",
+      "stop-2": "#dd4560",
+      border: "#573d55",
+      shadow: "12 4 16",
+      bubble: "#4e374f",
+      particle: "#ffc27a",
+      "scene-far": "#573357",
+      "scene-mid": "#6e3f4d",
+      "scene-ground": "#8a5144",
+      "scene-line": "#6b3b38",
+      "scene-tree": "#8c3f3c",
+      "scene-window": "#ffe27a",
+    },
+  },
+  {
     id: "winter",
     name: "Winter",
     blurb: "snow, a scarf, and a very cold slime",
@@ -189,8 +455,11 @@ export const themes: Theme[] = [
     mascot: Glorp,
     lines: glorpLines,
     season: "winter",
-    outfit: { scarf: true },
+    outfit: { scarf: "red" },
     extras: winterLines,
+    arrives: winterArrives,
+    shakeOff: snowOffLines,
+    stuck: snowedInLine,
     vars: {
       ...glorpGreen,
       "glorp-blush": "#ff7f9f",

@@ -7,8 +7,8 @@
   import { applyTheme, getTheme, seasonTheme, type Theme } from "$lib/themes";
   import { today } from "$lib/seasons/clock";
   import { here, phaseAt, type Phase } from "$lib/seasons/sky";
-  import { seasonAt, seasonBefore, seasonKey, specialDayAt, type SpecialDay } from "$lib/seasons/calendar";
-  import { giftLines, snowmanLines, snowOffLines, winterArrives } from "$lib/seasons/winter";
+  import { daysUntil, seasonAt, seasonBefore, seasonKey, SPECIAL_DAYS, specialDayAt, type SpecialDay } from "$lib/seasons/calendar";
+  import { GIFTS, type Gift } from "$lib/seasons/winter";
   import { hotkeyParts, prettyHotkey } from "$lib/hotkeys";
   import { DEFAULT_SETTINGS, EMPTY_STATS, type LifetimeStats, type Mood, type Settings } from "$lib/types";
   import { F, MOOD_FACES, type Expression, type LineContext, type Reaction } from "$lib/expression";
@@ -106,7 +106,7 @@
       gustTimers = [
         setTimeout(() => {
           look = next;
-          react(brain.pick("arrives", winterArrives));
+          if (next.theme.arrives) react(brain.pick("arrives", next.theme.arrives));
         }, GUST_COVERED_MS),
         setTimeout(() => (gusting = false), GUST_MS),
       ];
@@ -148,7 +148,30 @@
 
   function tryOn(day: SpecialDay | null) {
     tryingOn = day;
+    pretend = [];
     if (day?.lines.greeting) react(brain.pick("greeting", day.lines.greeting));
+  }
+
+  // ---- Christmas presents: one for every day since it started, so nobody misses any
+  const christmas = $derived(calendar.getMonth() === 11 && settings.giftDay.startsWith(`${calendar.getFullYear()}-`) ? settings.gifts : []);
+  const isChristmas = $derived(specialDayAt(calendar)?.id === "christmas");
+  /** Trying Christmas on early unpacks pretend ones: those aren't remembered. */
+  let pretend = $state<string[]>([]);
+  const unpacked = $derived(isChristmas ? christmas : pretend);
+  const gifts = $derived(GIFTS.filter((g) => unpacked.includes(g)));
+  const giftsWaiting = $derived.by(() => {
+    const days = isChristmas ? daysUntil(calendar, SPECIAL_DAYS[0].dates(calendar.getFullYear())[0]) + 1 : GIFTS.length;
+    return Math.max(0, days - unpacked.length);
+  });
+  function unpack(gift: Gift | null) {
+    const all = [...unpacked, gift ?? "hug"];
+    if (!isChristmas) {
+      pretend = all;
+      return;
+    }
+    const pad = (x: number) => String(x).padStart(2, "0");
+    settings.giftDay = `${calendar.getFullYear()}-${pad(calendar.getMonth() + 1)}-${pad(calendar.getDate())}`;
+    settings.gifts = all;
   }
 
   /** The last ten seconds of the year. */
@@ -265,10 +288,10 @@
     react(brain.pick("milestone", lines.milestone), { milestone });
   }
 
-  function poke(snowy: boolean) {
+  function poke(covered: boolean) {
     const reaction = brain.poke(Date.now(), sleepy);
-    // The snow flies off him either way; if he's in a good mood, he has something to say about it.
-    react(snowy && !brain.isGrumpy(Date.now()) ? brain.pick("snowOff", snowOffLines) : reaction);
+    // Snow or leaves fly off him either way; if he's in a good mood, he has something to say about it.
+    react(covered && theme.shakeOff && !brain.isGrumpy(Date.now()) ? brain.pick("shakeOff", theme.shakeOff) : reaction);
     wake();
     api.recordPoke().then((n) => (lifetime.pokes = n)).catch(() => {});
   }
@@ -567,8 +590,11 @@
     onpoke={poke}
     onpet={pet}
     onsqueeze={squeeze}
-    onsnowman={(step) => react(snowmanLines[step])}
-    ongift={() => react(brain.pick("gift", giftLines))}
+    year={calendar.getFullYear()}
+    {gifts}
+    {giftsWaiting}
+    onunpack={unpack}
+    onsay={react}
     onanswer={answer}
   />
 
@@ -637,7 +663,7 @@
   </main>
 </div>
 
-{#if gusting}<Gust />{/if}
+{#if gusting}<Gust season={wantedTheme.season ?? "winter"} />{/if}
 
 <style>
   .app {

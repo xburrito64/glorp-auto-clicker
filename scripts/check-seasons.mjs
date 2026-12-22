@@ -28,7 +28,16 @@ try {
   for (const [day, id] of [
     ["2026-12-17", undefined], ["2026-12-18", "christmas"], ["2026-12-26", "christmas"], ["2026-12-27", undefined],
     ["2026-12-31", "newyear"], ["2027-01-01", "newyear"], ["2027-01-02", undefined],
+    ["2027-02-14", "valentine"], ["2027-02-15", undefined], ["2027-03-17", "patrick"], ["2027-07-02", "ufo"], ["2027-10-03", "birthday"], ["2027-10-04", undefined],
+    ["2027-10-24", undefined], ["2027-10-25", "halloween"], ["2027-10-31", "halloween"], ["2027-11-01", undefined],
+    ["2027-03-25", undefined], ["2027-03-26", "easter"], ["2027-03-29", "easter"], ["2027-03-30", undefined], ["2027-04-01", "fools"],
+    ["2029-04-01", "easter"], // both on one day: Easter wins
   ]) assert.equal(cal.specialDayAt(d(day))?.id, id, day);
+  // Easter Sundays as published
+  for (const day of ["2024-03-31", "2025-04-20", "2026-04-05", "2027-03-28", "2028-04-16", "2029-04-01", "2030-04-21", "2038-04-25", "2049-04-18"]) {
+    const e = cal.easterSunday(Number(day.slice(0, 4)));
+    assert.deepEqual([e.getMonth() + 1, e.getDate()], day.split("-").slice(1).map(Number), day);
+  }
   const newYear = cal.SPECIAL_DAYS.find((x) => x.id === "newyear");
   assert.equal(cal.daysUntil(cal.nextDates(newYear, d("2026-12-22"))[0], d("2026-12-22")), 9);
 

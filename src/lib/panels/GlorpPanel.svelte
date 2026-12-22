@@ -50,6 +50,9 @@
     return `${season[0].toUpperCase()}${season.slice(1)} comes on ${from.toLocaleDateString("en", { month: "long", day: "numeric" })}`;
   });
 
+  /** What comes next first. */
+  const days = $derived([...SPECIAL_DAYS].sort((a, b) => +nextDates(a, calendar)[0] - +nextDates(b, calendar)[0]));
+
   function when(day: SpecialDay): string {
     const days = daysUntil(nextDates(day, calendar)[0], calendar);
     return days === 0 ? "now!" : days === 1 ? "tomorrow" : `in ${days} days`;
@@ -86,7 +89,7 @@
 
 <Card title="Special days" icon="calendar">
   <div class="themes">
-    {#each SPECIAL_DAYS as d (d.id)}
+    {#each days as d (d.id)}
       {@const Mascot = theme.mascot}
       <button
         type="button"

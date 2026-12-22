@@ -29,6 +29,9 @@ export interface Settings {
   seasonsAsked: boolean;
   /** The last season he showed arriving, like "2026-winter". */
   seasonSeen: string;
+  /** Christmas: the day the last present was opened, and what was in each one so far ("hug" once he has it all). */
+  giftDay: string;
+  gifts: string[];
   autostart: boolean;
   startMinimized: boolean;
 }
@@ -52,6 +55,8 @@ export const DEFAULT_SETTINGS: Settings = {
   specialDays: true,
   seasonsAsked: true,
   seasonSeen: "",
+  giftDay: "",
+  gifts: [],
   autostart: false,
   startMinimized: false,
 };
