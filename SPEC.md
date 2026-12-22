@@ -7,8 +7,8 @@ How it's built and how to run it: see [README.md](README.md).
 
 **0.2.1** (22.12.2026, released): Glorp costs practically nothing while he's in the tray or minimized.
 
-**0.3.0, finished but not released: the seasons.** All four seasons and nine special days are in.
-Aaron "really really" likes them. He has one more thing he wants in before 0.3.0 is released.
+**0.3.0** (22.12.2026, released): the seasons. All four seasons, nine special days, and redrawn faces.
+Aaron "really really" likes them.
 
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
 
