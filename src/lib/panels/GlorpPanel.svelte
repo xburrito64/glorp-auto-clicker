@@ -100,6 +100,10 @@
     width: 58px;
     height: 58px;
   }
+  /* The little ones hold still until you come close: three nonstop Glorps cost real CPU. */
+  .theme:not(:hover):not(:focus-visible) .mini :global(*) {
+    animation: none !important;
+  }
   .tname {
     font-family: var(--font-display);
     font-weight: 600;

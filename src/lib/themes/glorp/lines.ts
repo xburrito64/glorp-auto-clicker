@@ -25,6 +25,8 @@ export interface Lines {
   stopped: Reaction[];
   milestone: Reaction[];
   welcomeBack: Reaction[];
+  /** Like welcomeBack, but he clicked while nobody was watching. */
+  workedAway: Reaction[];
   themeChange: Reaction[];
   greeting: (hour: number) => Reaction[];
 }
@@ -184,6 +186,13 @@ export const glorpLines: Lines = {
     L("you're back!", F("shiny", "open", { anim: "hop", fx: ["hearts"] })),
     L("i missed you", F("heart", "cat", { anim: "sway", fx: ["hearts"] })),
     L("oh hi! i was just… glorping", F("wide", "grin", { anim: "tilt", fx: ["sweat"] })),
+    L("*stretches* best tray nap ever", F("closed", "scream", { anim: "stretch" }), 3000),
+    L("it's cozy down by the clock", F("closed", "cat", { anim: "sway", blush: 1 }), 3000),
+    L("i was so quiet your pc forgot me", F("wink", "smirk", { anim: "nod" }), 3400),
+  ],
+  workedAway: [
+    L((c) => `${n(c.away)} clicks while you were gone!`, F("star", "grin", { anim: "hop", fx: ["sparkles"] }), 3400),
+    L((c) => `psst, i did ${n(c.away)} clicks in secret`, F("wink", "smirk", { anim: "tilt" }), 3400),
   ],
   themeChange: [
     L("ooh, new look!", F("shiny", "open", { anim: "spin", fx: ["sparkles"] })),

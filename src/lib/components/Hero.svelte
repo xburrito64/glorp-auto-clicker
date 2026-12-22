@@ -264,6 +264,10 @@
     box-shadow: 0 0 6px 1px rgb(255 255 255 / 0.6);
     animation: twinkle ease-in-out infinite;
   }
+  :global(.calm) .bubble,
+  :global(.calm) .star {
+    will-change: transform, opacity;
+  }
   .ring {
     position: absolute;
     bottom: 8px;

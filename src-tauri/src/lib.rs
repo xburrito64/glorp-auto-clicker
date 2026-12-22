@@ -40,6 +40,10 @@ struct AppState {
     hotkey_suspended: AtomicBool,
     launched_minimized: bool,
     shown_once: AtomicBool,
+    /// False while nobody can see the window; the webview draws nothing then.
+    ui_awake: AtomicBool,
+    /// Set while the window is being brought up; its in-between states must not send it to sleep.
+    showing: AtomicBool,
     tray_toggle: Mutex<Option<MenuItem<Wry>>>,
 }
 
@@ -119,11 +123,57 @@ fn main_window_handle(app: &AppHandle) -> isize {
         .unwrap_or(0)
 }
 
+/// Puts the webview to sleep or wakes it.
+///
+/// Hiding or minimizing a window does NOT stop its webview: it keeps drawing every animation at
+/// the monitor's full frame rate for nobody (that cost 20-50% of a CPU core in the tray). Only
+/// hiding the webview itself stops the drawing. The page notices via `visibilitychange`.
+fn set_ui_awake(app: &AppHandle, awake: bool) {
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
+    if app.state::<AppState>().ui_awake.swap(awake, Ordering::Relaxed) == awake {
+        return;
+    }
+    let webview: &tauri::Webview = w.as_ref();
+    let _ = if awake { webview.show() } else { webview.hide() };
+}
+
+/// Matches the webview's sleep state to whether the window is actually on screen.
+fn sync_ui_awake(app: &AppHandle) {
+    // Until the page has rendered once it has to stay awake, even though the window is hidden.
+    let state = app.state::<AppState>();
+    if !state.shown_once.load(Ordering::Relaxed) || state.showing.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let on_screen = w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false);
+        set_ui_awake(app, on_screen);
+    }
+}
+
+pub(crate) fn is_ui_awake(app: &AppHandle) -> bool {
+    app.state::<AppState>().ui_awake.load(Ordering::Relaxed)
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
+        let state = app.state::<AppState>();
+        state.showing.store(true, Ordering::Relaxed);
+        // Wake first, so the window never appears with a stale or empty picture.
+        set_ui_awake(app, true);
         let _ = w.show();
+        let _ = w.unminimize();
         let _ = w.set_focus();
+        state.showing.store(false, Ordering::Relaxed);
+        sync_ui_awake(app);
+    }
+}
+
+fn hide_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+        sync_ui_awake(app);
     }
 }
 
@@ -240,9 +290,7 @@ fn pick_location(app: AppHandle) {
     }
     stop(&app);
     let picking = Arc::clone(&state.picking);
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.hide();
-    }
+    hide_main(&app);
     thread::spawn(move || {
         let cancel = AtomicBool::new(false);
         let point = input::pick_point(&cancel, Duration::from_secs(60));
@@ -286,16 +334,16 @@ fn frontend_ready(app: AppHandle) {
         return;
     }
     let minimized = state.launched_minimized || state.settings.lock().unwrap().start_minimized;
-    if !minimized {
+    if minimized {
+        sync_ui_awake(&app);
+    } else {
         show_main(&app);
     }
 }
 
 #[tauri::command]
 fn hide_window(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.hide();
-    }
+    hide_main(&app);
 }
 
 #[tauri::command]
@@ -392,6 +440,8 @@ pub fn run() {
                 hotkey_suspended: AtomicBool::new(false),
                 launched_minimized,
                 shown_once: AtomicBool::new(false),
+                ui_awake: AtomicBool::new(true),
+                showing: AtomicBool::new(false),
                 tray_toggle: Mutex::new(None),
             });
 
@@ -403,12 +453,15 @@ pub fn run() {
 
             // Closing the window only hides it; Glorp keeps living in the tray.
             if let Some(window) = app.get_webview_window("main") {
-                let w = window.clone();
-                window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
+                let h = handle.clone();
+                window.on_window_event(move |event| match event {
+                    WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
-                        let _ = w.hide();
+                        hide_main(&h);
                     }
+                    // Windows reports minimizing and restoring as a resize.
+                    WindowEvent::Resized(_) => sync_ui_awake(&h),
+                    _ => {}
                 });
             }
 

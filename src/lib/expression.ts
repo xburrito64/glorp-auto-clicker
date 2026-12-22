@@ -93,6 +93,8 @@ export interface LineContext {
   total: number;
   pokes: number;
   milestone: number;
+  /** Clicks made while the window was hidden. */
+  away: number;
 }
 
 export interface Reaction {

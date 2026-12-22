@@ -410,6 +410,18 @@
     animation: splash-3 0.7s ease-out 0.1s forwards;
   }
 
+  /* While paced (see lib/pacer.ts), moving parts keep their own layers: cheaper small steps. */
+  :global(.calm) .glorp,
+  :global(.calm) .jump,
+  :global(.calm) .squish,
+  :global(.calm) .antenna,
+  :global(.calm) .ear,
+  :global(.calm) .eye,
+  :global(.calm) .orb-glow,
+  :global(.calm) .inner-bubbles circle {
+    will-change: transform;
+  }
+
   /* --- base layers --- */
   .jump,
   .squish {

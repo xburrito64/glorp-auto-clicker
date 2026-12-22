@@ -11,6 +11,7 @@
   import { lineText } from "$lib/themes/glorp/lines";
   import { Brain, lineDuration } from "$lib/brain";
   import { fmtClock, fmtCps } from "$lib/format";
+  import { Pacer } from "$lib/pacer";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Hero from "$lib/components/Hero.svelte";
   import Icon from "$lib/components/Icon.svelte";
@@ -25,6 +26,9 @@
   const IDLE_MIN = 14_000;
   const IDLE_MAX = 30_000;
   const CLICK_LINE_EVERY = 3_200;
+  /** Animation frame rates: full while you're with him, calmer while you're elsewhere. */
+  const FPS_ELSEWHERE = 30;
+  const FPS_ASLEEP = 15;
   const MILESTONES = [100, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 10_000_000];
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
@@ -34,7 +38,8 @@
   let clicks = $state(0);
   let pulse = $state(0);
   let picking = $state(false);
-  let hovering = $state(true);
+  let hovering = $state(false);
+  let focused = $state(document.hasFocus());
   let tab = $state<"speed" | "mouse" | "stats" | "glorp">("speed");
   let lifetime = $state<LifetimeStats>({ ...EMPTY_STATS });
   let avgCps = $state(0);
@@ -58,6 +63,7 @@
     total: lifetime.totalClicks,
     pokes: lifetime.pokes,
     milestone: 0,
+    away: 0,
   });
 
   // ---------------------------------------------------------------- reactions
@@ -94,6 +100,9 @@
   let lastActivity = $state(Date.now());
   let now = $state(Date.now());
   const sleepy = $derived(!running && countdown === 0 && now - lastActivity > SLEEP_AFTER_MS);
+
+  const pacer = new Pacer();
+  $effect(() => pacer.setRate(sleepy ? FPS_ASLEEP : focused || hovering ? 0 : FPS_ELSEWHERE));
 
   const mood = $derived.by<Mood>(() => {
     if (countdown > 0) return "countdown";
@@ -137,6 +146,12 @@
     }
     return { label: "repeat", value: "∞" };
   });
+
+  /** A milestone reached while hidden, still to be celebrated. */
+  let missedParty = 0;
+  function party(milestone: number) {
+    react(brain.pick("milestone", theme.lines.milestone), { milestone });
+  }
 
   function poke() {
     react(brain.poke(Date.now(), sleepy));
@@ -254,6 +269,7 @@
           clock = runStartedAt;
           runLine = null;
           clockTimer = setInterval(() => {
+            if (document.hidden) return;
             clock = Date.now();
             if (!runLine || clock - lastRunLineAt > CLICK_LINE_EVERY) {
               lastRunLineAt = clock;
@@ -282,7 +298,9 @@
         lifetime = s;
         const hit = MILESTONES.filter((m) => before < m && s.totalClicks >= m).pop();
         // Let the "done" line show first, then party.
-        if (hit) setTimeout(() => react(brain.pick("milestone", theme.lines.milestone), { milestone: hit }), 3000);
+        // (or, if nobody's looking, save the party for when the window opens).
+        if (hit && document.hidden) missedParty = hit;
+        else if (hit) setTimeout(() => party(hit), 3000);
       }),
       on("pick-result", (p) => {
         picking = false;
@@ -309,11 +327,20 @@
       loaded = true;
       // Let the first frame paint before showing the window.
       requestAnimationFrame(() => requestAnimationFrame(() => api.ready()));
-      setTimeout(() => react(brain.pick("greeting", theme.lines.greeting(new Date().getHours()))), 500);
+      setTimeout(() => {
+        if (!document.hidden) greet();
+      }, 500);
     })();
 
+    // Started in the tray, he saves his hello for when the window first opens.
+    let greeted = false;
+    const greet = () => {
+      greeted = true;
+      react(brain.pick("greeting", theme.lines.greeting(new Date().getHours())));
+    };
+
     // Once a second: sleepiness, forgiving after a grumpy spell, and random idle chatter.
-    const tick = setInterval(() => {
+    const heartbeat = () => {
       now = Date.now();
       const sorry = brain.maybeForgive(now);
       if (sorry) {
@@ -322,17 +349,30 @@
       }
       const busy = running || countdown > 0 || picking || flash || sleepy || document.hidden;
       if (!busy && now > nextIdleAt) react(brain.pick("idle", theme.lines.idle));
-    }, 1000);
+    };
+    let tick = setInterval(heartbeat, 1000);
 
-    // Say hi again when the window comes back from the tray.
+    // Off screen (tray or minimized) he does nothing at all; back on screen he says hi again.
     let hiddenAt = 0;
+    let totalAtHide = 0;
     const visibility = () => {
+      clearInterval(tick);
       if (document.hidden) {
         hiddenAt = Date.now();
-      } else if (hiddenAt && Date.now() - hiddenAt > 20_000 && !running) {
-        wake();
-        react(brain.pick("welcomeBack", theme.lines.welcomeBack));
+        totalAtHide = lifetime.totalClicks;
+        return;
       }
+      tick = setInterval(heartbeat, 1000);
+      wake();
+      clock = now;
+      if (running) return;
+      const away = lifetime.totalClicks - totalAtHide;
+      if (missedParty) party(missedParty);
+      else if (away > 0) react(brain.pick("workedAway", theme.lines.workedAway), { away });
+      else if (!greeted) greet();
+      else if (now - hiddenAt > 20_000) react(brain.pick("welcomeBack", theme.lines.welcomeBack));
+      greeted = true;
+      missedParty = 0;
     };
     document.addEventListener("visibilitychange", visibility);
 
@@ -344,6 +384,10 @@
     document.addEventListener("contextmenu", noMenu);
     const enter = () => (hovering = true);
     const leave = () => (hovering = false);
+    const focus = () => (focused = true);
+    const blur = () => (focused = false);
+    window.addEventListener("focus", focus);
+    window.addEventListener("blur", blur);
     document.documentElement.addEventListener("mouseenter", enter);
     document.documentElement.addEventListener("mouseleave", leave);
 
@@ -352,6 +396,9 @@
       clearInterval(tick);
       clearInterval(clockTimer);
       cancelCountdown();
+      pacer.destroy();
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pointermove", wake);
       window.removeEventListener("keydown", wake);

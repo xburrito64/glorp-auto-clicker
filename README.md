@@ -24,6 +24,7 @@ Built with [Tauri 2](https://tauri.app) (Rust backend) and [Svelte 5](https://sv
 - Global start/stop hotkey (default **F6**), can be changed in the app
 - Closing the window hides Glorp in the system tray (the hidden icons next to the clock)
 - Start with Windows, and optionally start hidden in the tray
+- Practically free in the tray: when nobody can see Glorp, nothing is drawn at all
 - Themes: Slime Meadow, Space Goo, Bubblegum
 - Safety: Glorp never clicks on his own window
 

@@ -284,7 +284,7 @@ fn run(app: &AppHandle, s: &Settings, own_window: isize, active: &AtomicBool) ->
         }
         let t3 = Instant::now();
         let since = last_emit.elapsed();
-        if since >= STATS_EVERY {
+        if since >= STATS_EVERY && crate::is_ui_awake(app) {
             emit(clicks, (clicks - clicks_at_emit) as f64 / since.as_secs_f64(), tick + 1);
             last_emit = Instant::now();
             clicks_at_emit = clicks;
