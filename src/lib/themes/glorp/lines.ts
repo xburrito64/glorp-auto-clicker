@@ -2,8 +2,8 @@
 // Add lines freely: each entry is a text (or a function of the context) plus a face.
 import { F, type LineContext, type Reaction } from "$lib/expression";
 
-const L = (text: Reaction["text"], face: Reaction["face"], ms?: number): Reaction => ({ text, face, ms });
-const n = (x: number) => Math.round(x).toLocaleString();
+export const L = (text: Reaction["text"], face: Reaction["face"], ms?: number): Reaction => ({ text, face, ms });
+export const n = (x: number) => Math.round(x).toLocaleString();
 
 export interface Lines {
   poke: Reaction[];
@@ -29,6 +29,26 @@ export interface Lines {
   workedAway: Reaction[];
   themeChange: Reaction[];
   greeting: (hour: number) => Reaction[];
+}
+
+/** Extra lines for a season or a special day, mixed in with the normal ones. */
+export type Extras = Partial<Omit<Lines, "greeting">> & { greeting?: Reaction[]; onlyThisGreeting?: boolean };
+
+/** He chats about the season often, without forgetting the rest: extras count twice. */
+export function withExtras(base: Lines, extras: (Extras | undefined)[]): Lines {
+  const out = { ...base };
+  for (const x of extras) {
+    if (!x) continue;
+    const { greeting, onlyThisGreeting, ...lists } = x;
+    for (const [k, list] of Object.entries(lists) as [keyof typeof lists, Reaction[]][]) {
+      out[k] = [...out[k], ...list, ...list];
+    }
+    if (greeting) {
+      const before = out.greeting;
+      out.greeting = (hour) => (onlyThisGreeting ? greeting : [...before(hour), ...greeting]);
+    }
+  }
+  return out;
 }
 
 export const glorpLines: Lines = {

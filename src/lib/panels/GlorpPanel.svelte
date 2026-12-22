@@ -3,15 +3,32 @@
   import HotkeyInput from "$lib/components/HotkeyInput.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
-  import { themes } from "$lib/themes";
+  import { themes, themeVars, type Theme } from "$lib/themes";
+  import { SPECIAL_DAYS, daysUntil, nextDates, nextSeason, type SpecialDay } from "$lib/seasons/calendar";
+  import type { Phase } from "$lib/seasons/sky";
   import type { Settings } from "$lib/types";
 
   let {
     settings = $bindable(),
+    theme,
+    phase,
+    calendar,
+    lat,
+    wearing,
+    tryingOn,
+    ontry,
     onhotkey,
     onquit,
   }: {
     settings: Settings;
+    /** What he has on right now. */
+    theme: Theme;
+    phase: Phase;
+    calendar: Date;
+    lat: number;
+    wearing: SpecialDay | null;
+    tryingOn: SpecialDay | null;
+    ontry: (day: SpecialDay | null) => void;
     onhotkey: (accel: string) => Promise<string | null>;
     onquit: () => void;
   } = $props();
@@ -20,6 +37,23 @@
     Object.entries(vars)
       .map(([k, v]) => `--${k}:${v}`)
       .join(";");
+
+  /** Picking a look yourself always wins over the seasons. */
+  function pick(id: string) {
+    if (id === theme.id) return;
+    settings.followSeasons = false;
+    settings.theme = id;
+  }
+
+  const upNext = $derived.by(() => {
+    const { season, from } = nextSeason(calendar, lat);
+    return `${season[0].toUpperCase()}${season.slice(1)} comes on ${from.toLocaleDateString("en", { month: "long", day: "numeric" })}`;
+  });
+
+  function when(day: SpecialDay): string {
+    const days = daysUntil(nextDates(day, calendar)[0], calendar);
+    return days === 0 ? "now!" : days === 1 ? "tomorrow" : `in ${days} days`;
+  }
 </script>
 
 <Card title="Start / stop hotkey" icon="keyboard" hint="Works anywhere, even while Glorp naps in the tray.">
@@ -33,17 +67,44 @@
       <button
         type="button"
         class="theme"
-        class:on={settings.theme === t.id}
-        style={varsStyle(t.vars)}
-        onclick={() => (settings.theme = t.id)}
+        class:on={theme.id === t.id}
+        style={varsStyle(themeVars(t, phase))}
+        onclick={() => pick(t.id)}
         title={t.blurb}
       >
         <span class="preview">
-          <span class="mini"><Mascot mood="idle" cps={0} look={{ x: 0, y: 0 }} /></span>
+          <span class="mini"><Mascot mood="idle" cps={0} look={{ x: 0, y: 0 }} outfit={t.outfit} /></span>
         </span>
         <span class="tname">{t.name}</span>
       </button>
     {/each}
+  </div>
+  <div class="switch">
+    <Toggle bind:checked={settings.followSeasons} label="Follow the seasons" hint={settings.followSeasons ? upNext : "Glorp changes with the time of year"} />
+  </div>
+</Card>
+
+<Card title="Special days" icon="calendar">
+  <div class="themes">
+    {#each SPECIAL_DAYS as d (d.id)}
+      {@const Mascot = theme.mascot}
+      <button
+        type="button"
+        class="theme"
+        class:on={wearing?.id === d.id}
+        onclick={() => ontry(tryingOn?.id === d.id ? null : d)}
+        title={tryingOn?.id === d.id ? "Take it off again" : "Try it on"}
+      >
+        <span class="preview tall">
+          <span class="mini"><Mascot mood="idle" cps={0} look={{ x: 0, y: 0 }} outfit={{ ...theme.outfit, ...d.outfit }} /></span>
+        </span>
+        <span class="tname">{d.name}</span>
+        <span class="when">{tryingOn?.id === d.id ? "trying it on" : when(d)}</span>
+      </button>
+    {/each}
+  </div>
+  <div class="switch">
+    <Toggle bind:checked={settings.specialDays} label="Dress up on special days" hint="Tap one to try it on early" />
   </div>
 </Card>
 
@@ -109,6 +170,17 @@
     font-weight: 600;
     font-size: 12.5px;
     color: var(--text);
+  }
+  .preview.tall {
+    height: 74px;
+  }
+  .when {
+    margin-top: -5px;
+    font-size: 11.5px;
+    color: var(--text-soft);
+  }
+  .switch {
+    margin: 10px 4px 0;
   }
   .footer {
     text-align: center;

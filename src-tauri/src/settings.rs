@@ -53,7 +53,14 @@ pub struct Settings {
     pub fixed_x: i32,
     pub fixed_y: i32,
     pub hotkey: String,
+    /// The theme picked by hand; the seasons take over while `follow_seasons` is on.
     pub theme: String,
+    pub follow_seasons: bool,
+    pub special_days: bool,
+    /// False for people updating from before there were seasons: Glorp asks them once.
+    pub seasons_asked: bool,
+    /// The last season Glorp showed arriving, like "2026-winter".
+    pub season_seen: String,
     pub autostart: bool,
     pub start_minimized: bool,
 }
@@ -75,6 +82,10 @@ impl Default for Settings {
             fixed_y: 0,
             hotkey: "F6".into(),
             theme: "glorp".into(),
+            follow_seasons: true,
+            special_days: true,
+            seasons_asked: true,
+            season_seen: String::new(),
             autostart: false,
             start_minimized: false,
         }
@@ -98,6 +109,20 @@ impl Settings {
     }
 }
 
+/// Reads saved settings. Files from before 0.3.0 know nothing about seasons: those people
+/// already picked a look, so nothing changes until Glorp has asked them.
+fn parse(json: &str) -> Option<Settings> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let knows_seasons = value.get("seasonsAsked").is_some();
+    let mut settings: Settings = serde_json::from_value(value).ok()?;
+    if !knows_seasons {
+        settings.follow_seasons = false;
+        settings.special_days = false;
+        settings.seasons_asked = false;
+    }
+    Some(settings)
+}
+
 fn settings_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("settings.json"))
 }
@@ -105,7 +130,7 @@ fn settings_path(app: &AppHandle) -> Option<PathBuf> {
 pub fn load(app: &AppHandle) -> Settings {
     settings_path(app)
         .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .and_then(|s| parse(&s))
         .unwrap_or_default()
         .sanitized()
 }
@@ -117,4 +142,30 @@ pub fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     }
     let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
     fs::write(path, json).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn updating_keeps_the_look_until_asked() {
+        let old = parse(r#"{"theme":"glorp-night","hotkey":"F8","intervalMs":25.0}"#).unwrap();
+        assert_eq!((old.theme.as_str(), old.hotkey.as_str(), old.interval_ms), ("glorp-night", "F8", 25.0));
+        assert!(!old.follow_seasons && !old.special_days && !old.seasons_asked);
+    }
+
+    #[test]
+    fn choices_about_seasons_survive_a_restart() {
+        let mine = Settings { special_days: false, season_seen: "2026-winter".into(), ..Default::default() };
+        let back = parse(&serde_json::to_string(&mine).unwrap()).unwrap();
+        assert!(back.follow_seasons && !back.special_days && back.seasons_asked);
+        assert_eq!(back.season_seen, "2026-winter");
+    }
+
+    #[test]
+    fn new_people_get_the_seasons() {
+        let new = Settings::default();
+        assert!(new.follow_seasons && new.special_days && new.seasons_asked);
+    }
 }

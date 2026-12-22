@@ -3,9 +3,30 @@
 // `mascot` at a different character component in its own folder.
 import type { Component } from "svelte";
 import Glorp from "./glorp/Glorp.svelte";
-import { glorpLines, type Lines } from "./glorp/lines";
+import { glorpLines, type Extras, type Lines } from "./glorp/lines";
 import type { Expression } from "$lib/expression";
+import type { Phase } from "$lib/seasons/sky";
+import type { Season } from "$lib/seasons/calendar";
+import { winterLines } from "$lib/seasons/winter";
 import type { Mood } from "$lib/types";
+
+/** What the mascot has on. */
+export interface Outfit {
+  hat?: "santa" | "party";
+  scarf?: boolean;
+}
+
+/** What the weather is doing to the mascot. */
+export interface Weather {
+  /** Snow lying on him: 0 = none, 1 = a proper pile, up to 1.6 = snowed in. */
+  pile: number;
+  /** Goes up each time the snow flies off. */
+  shaken: number;
+  /** How much snow flew off that time. */
+  chunk: number;
+  /** Clicking so fast that he's steaming. */
+  steam: boolean;
+}
 
 export interface MascotProps {
   mood: Mood;
@@ -17,6 +38,8 @@ export interface MascotProps {
   expression?: Expression | null;
   /** True while the mascot is being squeezed (mouse held down on it). */
   held?: boolean;
+  outfit?: Outfit;
+  weather?: Weather | null;
 }
 
 export interface Theme {
@@ -29,6 +52,13 @@ export interface Theme {
   lines: Lines;
   /** CSS custom properties (without the leading `--`). */
   vars: Record<string, string>;
+  /** Seasonal themes follow the sun: changes to `vars` around sunset, and at night. */
+  glow?: Record<string, string>;
+  night?: Record<string, string>;
+  season?: Season;
+  outfit?: Outfit;
+  /** Seasonal lines, mixed in with `lines`. */
+  extras?: Extras;
 }
 
 const glorpGreen = {
@@ -151,15 +181,103 @@ export const themes: Theme[] = [
       particle: "#ffb3d7",
     },
   },
+  {
+    id: "winter",
+    name: "Winter",
+    blurb: "snow, a scarf, and a very cold slime",
+    dark: false,
+    mascot: Glorp,
+    lines: glorpLines,
+    season: "winter",
+    outfit: { scarf: true },
+    extras: winterLines,
+    vars: {
+      ...glorpGreen,
+      "glorp-blush": "#ff7f9f",
+      "bg-1": "#f4f9ff",
+      "bg-2": "#e2edfb",
+      "hero-1": "#a9cff5",
+      "hero-2": "#e4f1ff",
+      surface: "#ffffff",
+      "surface-2": "#eff5fd",
+      "surface-3": "#dde9f7",
+      text: "#1f3654",
+      "text-soft": "#53708f",
+      muted: "#8aa2bb",
+      primary: "#55b3f3",
+      "primary-2": "#2b86d3",
+      "primary-text": "#ffffff",
+      accent: "#ff8fb1",
+      "accent-2": "#939cf5",
+      stop: "#ff6f91",
+      "stop-2": "#e8406f",
+      border: "#d2e2f3",
+      shadow: "28 66 116",
+      bubble: "#ffffff",
+      particle: "#8cc8f7",
+      "scene-far": "#c9e0f7",
+      "scene-mid": "#dcebfa",
+      "scene-ground": "#ffffff",
+      "scene-line": "#b4d0ec",
+      "scene-tree": "#5e93a8",
+      "scene-window": "#d8f4ff",
+      flake: "#ffffff",
+    },
+    glow: {
+      "hero-1": "#8f9be0",
+      "hero-2": "#ffc7b0",
+      "scene-far": "#c3b2e0",
+      "scene-mid": "#e3cfe6",
+      "scene-ground": "#fff1f0",
+      "scene-line": "#d5b6d3",
+      "scene-tree": "#5f6f9c",
+      "scene-window": "#ffe9a0",
+    },
+    night: {
+      "bg-1": "#0f1932",
+      "bg-2": "#182748",
+      "hero-1": "#111c44",
+      "hero-2": "#34508c",
+      surface: "#1c2b50",
+      "surface-2": "#24355f",
+      "surface-3": "#2d4170",
+      text: "#eef5ff",
+      "text-soft": "#b2c6e6",
+      muted: "#7f97bf",
+      primary: "#7cccff",
+      "primary-2": "#459fe6",
+      "primary-text": "#0d1c33",
+      stop: "#ff6f9f",
+      "stop-2": "#e84584",
+      border: "#304574",
+      shadow: "3 8 24",
+      bubble: "#2a3d6c",
+      particle: "#a5dcff",
+      "scene-far": "#2b4279",
+      "scene-mid": "#4a659f",
+      "scene-ground": "#a9c1ea",
+      "scene-line": "#7f9bd0",
+      "scene-tree": "#1d3560",
+      "scene-window": "#ffe27a",
+    },
+  },
 ];
+
+export const seasonTheme = (s: Season): Theme | undefined => themes.find((t) => t.season === s);
+
+export function themeVars(theme: Theme, phase: Phase): Record<string, string> {
+  return phase === "day" ? theme.vars : { ...theme.vars, ...theme[phase] };
+}
+
+export const isDark = (theme: Theme, phase: Phase) => theme.dark || (phase === "night" && !!theme.night);
 
 export function getTheme(id: string): Theme {
   return themes.find((t) => t.id === id) ?? themes[0];
 }
 
-export function applyTheme(theme: Theme) {
+export function applyTheme(theme: Theme, phase: Phase = "day") {
   const root = document.documentElement;
-  for (const [k, v] of Object.entries(theme.vars)) root.style.setProperty(`--${k}`, v);
+  for (const [k, v] of Object.entries(themeVars(theme, phase))) root.style.setProperty(`--${k}`, v);
   root.dataset.theme = theme.id;
-  root.style.colorScheme = theme.dark ? "dark" : "light";
+  root.style.colorScheme = isDark(theme, phase) ? "dark" : "light";
 }

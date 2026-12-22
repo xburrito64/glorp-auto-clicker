@@ -95,3 +95,9 @@ input[type="range"]:active::-webkit-slider-thumb {
   background: color-mix(in srgb, var(--muted) 45%, transparent);
   border-radius: 999px;
 }
+
+/* A new look (or nightfall) fades in softly. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.6s;
+}

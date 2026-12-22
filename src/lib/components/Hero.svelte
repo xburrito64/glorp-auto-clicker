@@ -1,11 +1,18 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Expression } from "$lib/expression";
-  import type { Theme } from "$lib/themes";
+  import { isDark, type Outfit, type Theme, type Weather } from "$lib/themes";
+  import type { Phase } from "$lib/seasons/sky";
+  import type { SpecialDay } from "$lib/seasons/calendar";
+  import WinterScene from "$lib/scenes/WinterScene.svelte";
+  import Festive from "$lib/scenes/Festive.svelte";
   import type { Mood } from "$lib/types";
 
   let {
     theme,
+    phase,
+    special,
+    asking,
     mood,
     cps,
     speech,
@@ -14,19 +21,30 @@
     onpoke,
     onpet,
     onsqueeze,
+    onsnowman,
+    ongift,
+    onanswer,
   }: {
     theme: Theme;
+    phase: Phase;
+    /** The special day he's dressed up for. */
+    special: SpecialDay | null;
+    /** He's waiting for a yes or no. */
+    asking: boolean;
     mood: Mood;
     cps: number;
     speech: string;
     expression: Expression | null;
     /** Increments whenever new clicks happened, to spawn little click rings. */
     pulse: number;
-    onpoke: () => void;
+    onpoke: (snowy: boolean) => void;
     /** Mouse rubbed back and forth over the mascot. */
     onpet: () => void;
     /** "long" fires while still held; "release" when a long squeeze is let go. */
     onsqueeze: (phase: "long" | "release") => void;
+    onsnowman: (step: number) => void;
+    ongift: () => void;
+    onanswer: (yes: boolean) => void;
   } = $props();
 
   // ---- squeezing: hold the mouse down on the mascot
@@ -62,7 +80,7 @@
       skipNextClick = false;
       return;
     }
-    onpoke();
+    onpoke(pile > 0.45);
   }
 
   // ---- petting: rub the mouse left and right over the mascot
@@ -114,6 +132,70 @@
     };
   }
 
+  // ---- snow: it settles on him while he sits still, and flies off when he really moves
+  const SNOW_FULL_SECS = 70;
+  const TURBO_CPS = 50;
+  const SHAKES_OFF = new Set(["poke", "jiggle", "hop", "spin", "shake", "boing"]);
+  const snowing = $derived(theme.season === "winter");
+  const turbo = $derived(mood === "clicking" && cps >= TURBO_CPS);
+  let pile = $state(0);
+  let shaken = $state(0);
+  let chunk = $state(0);
+
+  function shakeOff() {
+    if (pile > 0.12) {
+      chunk = Math.min(1, pile);
+      shaken += 1;
+    }
+    pile = 0;
+  }
+
+  $effect(() => {
+    if (!snowing) {
+      pile = 0;
+      return;
+    }
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      if (mood === "clicking") return;
+      // Fast asleep, he slowly gets snowed in.
+      pile = Math.min(mood === "sleepy" ? 1.6 : 1, Math.max(pile, pile + 1 / SNOW_FULL_SECS));
+    }, 1000);
+    // He was out there the whole time you were gone.
+    let hiddenAt = Date.now();
+    const visibility = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else pile = Math.max(pile, Math.min(1, (Date.now() - hiddenAt) / 1000 / SNOW_FULL_SECS));
+    };
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  });
+
+  $effect(() => {
+    const anim = expression?.id !== undefined ? expression.anim : undefined;
+    if (anim && SHAKES_OFF.has(anim)) untrack(shakeOff);
+  });
+
+  // Clicking shakes it off too, but at turbo speed he gets so hot that it melts instead.
+  $effect(() => {
+    if (mood !== "clicking") return;
+    const timer = setTimeout(() => {
+      if (!turbo) shakeOff();
+    }, 450);
+    return () => clearTimeout(timer);
+  });
+  $effect(() => {
+    if (!turbo || !snowing) return;
+    const timer = setInterval(() => (pile = Math.max(0, pile - 0.04)), 100);
+    return () => clearInterval(timer);
+  });
+
+  const outfit = $derived<Outfit>({ ...theme.outfit, ...special?.outfit });
+  const weather = $derived<Weather | null>(snowing ? { pile, shaken, chunk, steam: turbo } : null);
+
   const bubbles = [
     { l: 8, s: 14, d: 9, delay: 0 },
     { l: 22, s: 8, d: 7, delay: -3 },
@@ -139,14 +221,21 @@
 <svelte:document onmouseleave={() => (look = { x: 0, y: 0 })} />
 
 <div class="hero">
-  {#if theme.dark}
+  {#if isDark(theme, phase)}
     {#each stars as s, i (i)}
       <span class="star" style="left:{s.l}%; top:{s.t}%; animation-duration:{s.d}s"></span>
     {/each}
   {/if}
-  {#each bubbles as b, i (i)}
-    <span class="bubble" style="left:{b.l}%; width:{b.s}px; height:{b.s}px; animation-duration:{b.d}s; animation-delay:{b.delay}s"></span>
-  {/each}
+  {#if snowing}
+    <WinterScene {phase} {onsnowman} />
+  {:else}
+    {#each bubbles as b, i (i)}
+      <span class="bubble" style="left:{b.l}%; width:{b.s}px; height:{b.s}px; animation-duration:{b.d}s; animation-delay:{b.delay}s"></span>
+    {/each}
+  {/if}
+  {#if special}
+    {#key special.id}<Festive day={special.id} lit={pulse} clicking={mood === "clicking"} {ongift} />{/key}
+  {/if}
 
   <div class="speech" class:shout={mood === "clicking" || mood === "celebrate"}>
     {#key speech}
@@ -169,9 +258,16 @@
       onpointermove={rub}
       aria-label="Poke Glorp (hold to squish, rub to pet)"
     >
-      <Mascot {mood} {cps} {look} {expression} {held} />
+      <Mascot {mood} {cps} {look} {expression} {held} {outfit} {weather} />
     </button>
   </div>
+
+  {#if asking}
+    <div class="answers">
+      <button type="button" class="yes" onclick={() => onanswer(true)}>yes please!</button>
+      <button type="button" onclick={() => onanswer(false)}>no thanks</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -207,6 +303,36 @@
     outline: 3px dashed var(--primary);
     outline-offset: -6px;
     border-radius: 30px;
+  }
+
+  .answers {
+    position: absolute;
+    bottom: 10px;
+    display: flex;
+    gap: 8px;
+    z-index: 3;
+    animation: pop 0.35s cubic-bezier(0.34, 1.6, 0.5, 1);
+  }
+  .answers button {
+    font: inherit;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 14px;
+    padding: 7px 16px;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 4px 12px -3px rgb(var(--shadow) / 0.45);
+    transition: transform 0.12s;
+  }
+  .answers .yes {
+    background: linear-gradient(180deg, var(--primary), var(--primary-2));
+    color: var(--primary-text);
+  }
+  .answers button:active {
+    transform: scale(0.94);
   }
 
   .speech {

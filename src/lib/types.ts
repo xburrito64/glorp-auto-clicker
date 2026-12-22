@@ -20,7 +20,15 @@ export interface Settings {
   fixedX: number;
   fixedY: number;
   hotkey: string;
+  /** The theme picked by hand; the seasons take over while followSeasons is on. */
   theme: string;
+  followSeasons: boolean;
+  /** Dress up at Christmas and so on. */
+  specialDays: boolean;
+  /** False for people updating from before there were seasons: he asks them once. */
+  seasonsAsked: boolean;
+  /** The last season he showed arriving, like "2026-winter". */
+  seasonSeen: string;
   autostart: boolean;
   startMinimized: boolean;
 }
@@ -40,6 +48,10 @@ export const DEFAULT_SETTINGS: Settings = {
   fixedY: 0,
   hotkey: "F6",
   theme: "glorp",
+  followSeasons: true,
+  specialDays: true,
+  seasonsAsked: true,
+  seasonSeen: "",
   autostart: false,
   startMinimized: false,
 };

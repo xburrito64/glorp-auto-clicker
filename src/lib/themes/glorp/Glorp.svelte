@@ -6,8 +6,9 @@
 <script lang="ts">
   import { MOOD_FACES, type Expression } from "$lib/expression";
   import type { MascotProps } from "../index";
+  import Wardrobe, { orbSpot } from "./Wardrobe.svelte";
 
-  let { mood, cps, look, expression = null, held = false }: MascotProps = $props();
+  let { mood, cps, look, expression = null, held = false, outfit = {}, weather = null }: MascotProps = $props();
 
   const face = $derived<Expression>({ ...MOOD_FACES[mood], ...(expression ?? {}) });
   const fx = $derived(new Set(expression?.fx ?? MOOD_FACES[mood].fx ?? []));
@@ -25,7 +26,28 @@
   const HEART = "M0 -4 C-6 -14 -20 -8 -14 4 C-11 10 -4 14 0 18 C4 14 11 10 14 4 C20 -8 6 -14 0 -4 Z";
   const SPARK = "M0 -9 Q1.5 -1.5 9 0 Q1.5 1.5 0 9 Q-1.5 1.5 -9 0 Q-1.5 -1.5 0 -9 Z";
   const EYES = [96, 144];
+
+  const hat = $derived(outfit.hat);
+  const orb = $derived(orbSpot(hat));
+  const pile = $derived(weather?.pile ?? 0);
+  /** Where the chunks fly when he shakes the snow off: x, y, size. */
+  const CHUNKS = [
+    [-92, -20, 8], [-70, -52, 11], [-44, -30, 7], [-22, -68, 9], [6, -46, 6], [30, -70, 10], [52, -34, 8], [78, -50, 11], [98, -14, 7],
+  ];
 </script>
+
+{#snippet antenna()}
+  <!-- With a hat on, the antenna is inside it and the orb is the pompom. -->
+  <g class="antenna" class:hatted={!!hat}>
+    {#if hat}
+      <Wardrobe layer="hat" {hat} {pile} />
+    {:else}
+      <path d="M120 70 C117 52 124 40 131 28" class="stroke" stroke-width="4.5" fill="none" stroke-linecap="round" />
+    {/if}
+    <circle class="orb-glow" style="transform-origin:{orb.x}px {orb.y}px" cx={orb.x} cy={orb.y} r="20" fill="url(#glow-{uid})" />
+    <circle cx={orb.x} cy={orb.y} r="10" fill="url(#orb-{uid})" class="stroke" stroke-width="3" />
+  </g>
+{/snippet}
 
 <div
   class="glorp mood-{mood} {anim ? `anim-${anim}` : ''}"
@@ -58,21 +80,18 @@
     {#key expression?.id}
       <g class="jump">
         <g class="squish">
-          <!-- antenna -->
-          <g class="antenna">
-            <path d="M120 70 C117 52 124 40 131 28" class="stroke" stroke-width="4.5" fill="none" stroke-linecap="round" />
-            <circle class="orb-glow" cx="132" cy="24" r="20" fill="url(#glow-{uid})" />
-            <circle cx="132" cy="24" r="10" fill="url(#orb-{uid})" class="stroke" stroke-width="3" />
-          </g>
+          {#if !hat}{@render antenna()}{/if}
 
           <!-- ears -->
           <g class="ear ear-l">
             <path d="M58 106 C52 82 50 60 56 42 C58 35 65 34 69 38 C81 51 93 63 101 78 Z" class="fill-mid stroke" stroke-width="4" stroke-linejoin="round" />
             <path d="M65 94 C62 78 62 62 65 52 C75 62 83 70 89 80 Z" class="fill-ear" />
+            <Wardrobe layer="ear-l" {pile} />
           </g>
           <g class="ear ear-r">
             <path d="M182 106 C188 82 190 60 184 42 C182 35 175 34 171 38 C159 51 147 63 139 78 Z" class="fill-mid stroke" stroke-width="4" stroke-linejoin="round" />
             <path d="M175 94 C178 78 178 62 175 52 C165 62 157 70 151 80 Z" class="fill-ear" />
+            <Wardrobe layer="ear-r" {pile} />
           </g>
 
           <!-- body -->
@@ -89,6 +108,13 @@
           <!-- gloss -->
           <ellipse cx="82" cy="98" rx="17" ry="9" fill="#fff" opacity="0.6" transform="rotate(-32 82 98)" />
           <circle cx="104" cy="86" r="4.5" fill="#fff" opacity="0.6" />
+
+          {#if outfit.scarf}<Wardrobe layer="scarf" />{/if}
+          {#if hat}
+            {@render antenna()}
+            <Wardrobe layer="brim" {hat} />
+          {/if}
+          <Wardrobe layer="snow" {hat} {pile} />
 
           <g class="face">
             <!-- whiskers -->
@@ -226,6 +252,8 @@
         </g>
       </g>
 
+      <Wardrobe layer="drift" {pile} />
+
       <!-- effects around glorp -->
       {#if fx.has("sparkles")}
         <g class="sparkles">
@@ -272,6 +300,21 @@
         </g>
       {/if}
     {/key}
+
+    {#if weather?.steam}
+      <g class="steam">
+        <path d="M74 62 q-9 -9 0 -18 t0 -18" /><path d="M120 54 q-9 -9 0 -18 t0 -18" /><path d="M166 62 q-9 -9 0 -18 t0 -18" />
+      </g>
+    {/if}
+    {#if weather && weather.shaken > 0}
+      {#key weather.shaken}
+        <g class="chunks" style="--chunk:{0.55 + 0.5 * weather.chunk}">
+          {#each CHUNKS as [x, y, size], i (i)}
+            <circle cx={120 + x * 0.35} cy="58" r={size} style="--dx:{x}px; --dy:{y}px" />
+          {/each}
+        </g>
+      {/key}
+    {/if}
   </svg>
 </div>
 
@@ -446,7 +489,6 @@
   }
   .orb-glow {
     animation: glow 2.4s ease-in-out infinite;
-    transform-origin: 132px 24px;
   }
   .ear-l {
     transform-origin: 70px 100px;
@@ -572,6 +614,12 @@
     animation: wiggle 0.6s ease-in-out infinite;
   }
 
+  /* A hat only rocks a little, or it would come off its trim. */
+  .glorp .antenna.hatted {
+    animation-name: sway-hat;
+    transform: none;
+  }
+
   /* --- being squeezed (mouse held down) --- */
   .held .jump,
   .held .squish,
@@ -649,6 +697,26 @@
     fill: var(--stop);
   }
 
+  .chunks circle {
+    fill: #fff;
+    stroke: #b3cdea;
+    stroke-width: 2;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: fling 0.85s cubic-bezier(0.2, 0.6, 0.6, 1) forwards;
+  }
+  .steam path {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 6;
+    stroke-linecap: round;
+    opacity: 0;
+    animation: steam 1.1s ease-out infinite;
+  }
+  .steam path:nth-child(2) { animation-delay: -0.4s; }
+  .steam path:nth-child(3) { animation-delay: -0.75s; }
+
   .orbit {
     animation: spin360 1.1s linear infinite;
     transform-origin: 0 0;
@@ -676,6 +744,10 @@
   @keyframes sway-antenna {
     0%, 100% { transform: rotate(-5deg); }
     50% { transform: rotate(6deg); }
+  }
+  @keyframes sway-hat {
+    0%, 100% { transform: rotate(-2.5deg); }
+    50% { transform: rotate(2.5deg); }
   }
   @keyframes wiggle {
     0%, 100% { transform: rotate(-14deg); }
@@ -824,6 +896,16 @@
   @keyframes bob {
     0%, 100% { transform: translateY(0) rotate(-6deg); }
     50% { transform: translateY(-5px) rotate(6deg); }
+  }
+  @keyframes fling {
+    0% { transform: translate(0, 0) scale(var(--chunk)); opacity: 1; }
+    45% { transform: translate(calc(var(--dx) * 0.7), var(--dy)) scale(var(--chunk)); opacity: 1; }
+    100% { transform: translate(var(--dx), 110px) scale(calc(var(--chunk) * 0.6)); opacity: 0; }
+  }
+  @keyframes steam {
+    0% { transform: translateY(12px); opacity: 0; }
+    35% { opacity: 0.85; }
+    100% { transform: translateY(-26px); opacity: 0; }
   }
   @keyframes splash-1 {
     0% { transform: translate(0, 0); opacity: 1; }

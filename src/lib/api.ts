@@ -53,6 +53,10 @@ export const api = {
 const mock = (() => {
   const listeners = new Map<string, Set<(p: any) => void>>();
   let settings: Settings = { ...DEFAULT_SETTINGS };
+  // ?old: as if updating from a version without seasons. ?seen=2026-autumn: last season he saw.
+  const params = new URLSearchParams(location.search);
+  if (params.has("old")) settings = { ...settings, theme: "glorp-night", followSeasons: false, specialDays: false, seasonsAsked: false };
+  settings.seasonSeen = params.get("seen") ?? "";
   let timer: ReturnType<typeof setInterval> | undefined;
   let clicks = 0;
   let startedAt = 0;

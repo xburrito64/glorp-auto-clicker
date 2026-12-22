@@ -1,18 +1,23 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick as settled, untrack } from "svelte";
   import { fly } from "svelte/transition";
   import { Tween } from "svelte/motion";
   import { cubicOut } from "svelte/easing";
   import { api, on } from "$lib/api";
-  import { applyTheme, getTheme } from "$lib/themes";
+  import { applyTheme, getTheme, seasonTheme, type Theme } from "$lib/themes";
+  import { today } from "$lib/seasons/clock";
+  import { here, phaseAt, type Phase } from "$lib/seasons/sky";
+  import { seasonAt, seasonBefore, seasonKey, specialDayAt, type SpecialDay } from "$lib/seasons/calendar";
+  import { giftLines, snowmanLines, snowOffLines, winterArrives } from "$lib/seasons/winter";
   import { hotkeyParts, prettyHotkey } from "$lib/hotkeys";
   import { DEFAULT_SETTINGS, EMPTY_STATS, type LifetimeStats, type Mood, type Settings } from "$lib/types";
   import { F, MOOD_FACES, type Expression, type LineContext, type Reaction } from "$lib/expression";
-  import { lineText } from "$lib/themes/glorp/lines";
+  import { L, lineText, withExtras } from "$lib/themes/glorp/lines";
   import { Brain, lineDuration } from "$lib/brain";
   import { fmtClock, fmtCps } from "$lib/format";
   import { Pacer } from "$lib/pacer";
   import TitleBar from "$lib/components/TitleBar.svelte";
+  import Gust, { GUST_COVERED_MS, GUST_MS } from "$lib/components/Gust.svelte";
   import Hero from "$lib/components/Hero.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import SpeedPanel from "$lib/panels/SpeedPanel.svelte";
@@ -49,12 +54,115 @@
 
   const cps = new Tween(0, { duration: 300, easing: cubicOut });
 
-  const theme = $derived(getTheme(settings.theme));
-  $effect(() => applyTheme(theme));
+  // ---------------------------------------------------------------- what he's wearing
+
+  const place = here();
+  /** The time, for the season and the light outside. Only needs to be right to the minute. */
+  let calendar = $state(today());
+  /** A special day's outfit being tried on in the Glorp tab. */
+  let tryingOn = $state<SpecialDay | null>(null);
+  /** First open in a new season: still in the old look, until the new season blows in. */
+  let arriving = $state(false);
+
+  const special = $derived(tryingOn ?? (settings.specialDays ? specialDayAt(calendar) : null));
+  const phase = $derived(phaseAt(calendar, place));
+  const wantedTheme = $derived.by<Theme>(() => {
+    const picked = getTheme(settings.theme);
+    if (!settings.followSeasons) return picked;
+    const season = seasonAt(calendar, place.lat);
+    return seasonTheme(arriving ? seasonBefore(season) : season) ?? picked;
+  });
+
+  interface Look {
+    theme: Theme;
+    phase: Phase;
+  }
+  /** What's on screen now. It follows what's wanted, with a gust of snow or a soft fade. */
+  let look = $state.raw<Look>({ theme: getTheme(DEFAULT_SETTINGS.theme), phase: "day" });
+  const theme = $derived(look.theme);
+  $effect(() => applyTheme(look.theme, look.phase));
+
+  let gusting = $state(false);
+  let gustTimers: ReturnType<typeof setTimeout>[] = [];
+
+  $effect(() => {
+    const next: Look = { theme: wantedTheme, phase };
+    if (!loaded || (next.theme === look.theme && next.phase === look.phase)) return;
+    untrack(() => changeInto(next));
+  });
+
+  function changeInto(next: Look) {
+    gustTimers.forEach(clearTimeout);
+    gusting = false;
+    const newTheme = next.theme !== look.theme;
+    const change = async () => {
+      look = next;
+      await settled();
+    };
+    if (document.hidden) {
+      look = next;
+    } else if (newTheme && next.theme.season) {
+      gusting = true;
+      gustTimers = [
+        setTimeout(() => {
+          look = next;
+          react(brain.pick("arrives", winterArrives));
+        }, GUST_COVERED_MS),
+        setTimeout(() => (gusting = false), GUST_MS),
+      ];
+    } else {
+      if (document.startViewTransition) document.startViewTransition(change);
+      else change();
+      if (newTheme) react(brain.pick("themeChange", lines.themeChange));
+    }
+  }
+
+  const lines = $derived(withExtras(theme.lines, [theme.extras, special?.lines]));
   const brain = new Brain(getTheme(DEFAULT_SETTINGS.theme).lines);
   $effect(() => {
-    brain.lines = theme.lines;
+    brain.lines = lines;
   });
+
+  /** People updating from before there were seasons get asked, once. */
+  let asking = $state(false);
+  const QUESTION = L("can i dress up for the seasons?", F("shiny", "open", { blush: 1 })); // no looping effects here: it stays until answered
+
+  // Switched on in his tab: nothing left to ask.
+  $effect(() => {
+    if (!settings.followSeasons || settings.seasonsAsked) return;
+    settings.seasonsAsked = true;
+    asking = false;
+  });
+
+  function answer(yes: boolean) {
+    asking = false;
+    settings.seasonsAsked = true;
+    if (!yes) {
+      react({ text: "okay! it's in my tab if you change your mind", face: F("happy", "cat", { anim: "nod" }), ms: 3800 });
+      return;
+    }
+    settings.seasonSeen = seasonKey(calendar, place.lat);
+    settings.followSeasons = true;
+    settings.specialDays = true;
+  }
+
+  function tryOn(day: SpecialDay | null) {
+    tryingOn = day;
+    if (day?.lines.greeting) react(brain.pick("greeting", day.lines.greeting));
+  }
+
+  /** The last ten seconds of the year. */
+  let newYearIn = $state(0);
+  function countDownTheYear() {
+    if (special?.id !== "newyear") return;
+    const t = today();
+    const left = Math.ceil((new Date(t.getFullYear() + 1, 0, 1).getTime() - t.getTime()) / 1000);
+    if (left <= 10) newYearIn = left;
+    else if (newYearIn > 0) {
+      newYearIn = 0;
+      react({ text: `HAPPY NEW YEAR ${t.getFullYear()}!!!`, face: F("star", "scream", { anim: "spin", fx: ["sparkles", "hearts"] }), ms: 7000 });
+    }
+  }
 
   const ctx = (): LineContext => ({
     hotkey: prettyHotkey(settings.hotkey),
@@ -91,7 +199,7 @@
   let runLine = $state<Reaction | null>(null);
   let lastRunLineAt = 0;
   function nextRunLine() {
-    const l = theme.lines;
+    const l = lines;
     const speed = cps.target || avgCps;
     runLine =
       speed >= 50 ? brain.pick("turbo", l.turbo) : speed > 0 && speed < 1 ? brain.pick("slow", l.slow) : brain.pick("clicking", l.clicking);
@@ -117,6 +225,8 @@
     if (flash) return flash.face;
     if (running && hovering && settings.positionMode === "cursor") return F("wide", "o", { fx: ["question"] });
     if (running && runLine) return runLine.face;
+    if (newYearIn > 0 && !running) return F("star", "open", { fx: ["sparkles"] });
+    if (asking && !running) return QUESTION.face;
     return null;
   });
 
@@ -128,10 +238,12 @@
       if (countdown === 2) return settings.positionMode === "cursor" ? "2… point me at the spot!" : "2…";
       return "1… here we go!";
     }
+    if (newYearIn > 0 && !running) return `${newYearIn}…`;
     if (flash) return flash.text;
     if (running && hovering && settings.positionMode === "cursor") return "move off my window to glorp!";
     if (running && runLine) return lineText(runLine, ctx());
     if (running) return "glorp glorp!";
+    if (asking) return lineText(QUESTION, ctx());
     if (mood === "sleepy") return "zzz… glorp…";
     return `press ${hotkeyLabel} and i'll glorp!`;
   });
@@ -150,23 +262,25 @@
   /** A milestone reached while hidden, still to be celebrated. */
   let missedParty = 0;
   function party(milestone: number) {
-    react(brain.pick("milestone", theme.lines.milestone), { milestone });
+    react(brain.pick("milestone", lines.milestone), { milestone });
   }
 
-  function poke() {
-    react(brain.poke(Date.now(), sleepy));
+  function poke(snowy: boolean) {
+    const reaction = brain.poke(Date.now(), sleepy);
+    // The snow flies off him either way; if he's in a good mood, he has something to say about it.
+    react(snowy && !brain.isGrumpy(Date.now()) ? brain.pick("snowOff", snowOffLines) : reaction);
     wake();
     api.recordPoke().then((n) => (lifetime.pokes = n)).catch(() => {});
   }
 
   function pet() {
     if (running || brain.isGrumpy(Date.now())) return;
-    react(brain.pick("pet", theme.lines.pet));
+    react(brain.pick("pet", lines.pet));
   }
 
   function squeeze(phase: "long" | "release") {
-    if (phase === "long") react({ ...brain.pick("holdLong", theme.lines.holdLong), ms: 60_000 });
-    else react(brain.pick("holdRelease", theme.lines.holdRelease));
+    if (phase === "long") react({ ...brain.pick("holdLong", lines.holdLong), ms: 60_000 });
+    else react(brain.pick("holdRelease", lines.holdRelease));
   }
 
   function wake() {
@@ -191,15 +305,6 @@
         settings.autostart = lastSaved.autostart;
       }
     }, 250);
-  });
-
-  // React to a new theme (but not to the theme loading at startup).
-  let shownTheme = "";
-  $effect(() => {
-    const id = settings.theme;
-    if (!loaded) return;
-    if (shownTheme && shownTheme !== id) react(brain.pick("themeChange", theme.lines.themeChange));
-    shownTheme = id;
   });
 
   async function changeHotkey(accel: string): Promise<string | null> {
@@ -279,7 +384,7 @@
         } else {
           cps.target = 0;
           wake();
-          const l = theme.lines;
+          const l = lines;
           if (reason === "done") {
             react(settings.repeatMode === "time" ? brain.pick("timeUp", l.timeUp) : brain.pick("done", l.done));
           } else if (clicks > 0) {
@@ -323,7 +428,14 @@
       } catch {
         /* keep defaults */
       }
-      applyTheme(getTheme(settings.theme));
+      // A new season since he was last open? Then he starts in the old one and it changes in front of you.
+      const season = seasonKey(calendar, place.lat);
+      if (settings.followSeasons && settings.seasonSeen !== season) {
+        if (settings.seasonSeen) arriving = true;
+        else settings.seasonSeen = season;
+      }
+      look = { theme: wantedTheme, phase };
+      applyTheme(look.theme, look.phase);
       loaded = true;
       // Let the first frame paint before showing the window.
       requestAnimationFrame(() => requestAnimationFrame(() => api.ready()));
@@ -336,19 +448,37 @@
     let greeted = false;
     const greet = () => {
       greeted = true;
-      react(brain.pick("greeting", theme.lines.greeting(new Date().getHours())));
+      react(brain.pick("greeting", lines.greeting(today().getHours())));
+      welcomeSeason();
+    };
+    // The new season blows in, or he asks whether he may follow them, once you've had a look at him.
+    const welcomeSeason = () => {
+      if (arriving) {
+        setTimeout(() => {
+          arriving = false;
+          settings.seasonSeen = seasonKey(calendar, place.lat);
+        }, 1600);
+      } else if (!settings.seasonsAsked && seasonTheme(seasonAt(calendar, place.lat))) {
+        setTimeout(() => (asking = true), 3000);
+      }
     };
 
     // Once a second: sleepiness, forgiving after a grumpy spell, and random idle chatter.
     const heartbeat = () => {
       now = Date.now();
+      // The season and the light move on while you watch (they catch up when he's opened again).
+      if (today().getMinutes() !== calendar.getMinutes()) calendar = today();
+      countDownTheYear();
+      if (settings.followSeasons && !arriving && settings.seasonSeen !== seasonKey(calendar, place.lat)) {
+        settings.seasonSeen = seasonKey(calendar, place.lat);
+      }
       const sorry = brain.maybeForgive(now);
       if (sorry) {
         react(sorry);
         return;
       }
-      const busy = running || countdown > 0 || picking || flash || sleepy || document.hidden;
-      if (!busy && now > nextIdleAt) react(brain.pick("idle", theme.lines.idle));
+      const busy = running || countdown > 0 || picking || flash || sleepy || asking || newYearIn > 0 || document.hidden;
+      if (!busy && now > nextIdleAt) react(brain.pick("idle", lines.idle));
     };
     let tick = setInterval(heartbeat, 1000);
 
@@ -365,12 +495,16 @@
       tick = setInterval(heartbeat, 1000);
       wake();
       clock = now;
+      const seasonThen = seasonKey(calendar, place.lat);
+      if (settings.followSeasons && seasonThen !== seasonKey(today(), place.lat)) arriving = true;
+      calendar = today();
+      if (greeted && arriving) welcomeSeason();
       if (running) return;
       const away = lifetime.totalClicks - totalAtHide;
       if (missedParty) party(missedParty);
-      else if (away > 0) react(brain.pick("workedAway", theme.lines.workedAway), { away });
+      else if (away > 0) react(brain.pick("workedAway", lines.workedAway), { away });
       else if (!greeted) greet();
-      else if (now - hiddenAt > 20_000) react(brain.pick("welcomeBack", theme.lines.welcomeBack));
+      else if (now - hiddenAt > 20_000) react(brain.pick("welcomeBack", lines.welcomeBack));
       greeted = true;
       missedParty = 0;
     };
@@ -420,7 +554,23 @@
 <div class="app" class:ready={loaded}>
   <TitleBar {running} />
 
-  <Hero {theme} {mood} cps={cps.current} {speech} {expression} {pulse} onpoke={poke} onpet={pet} onsqueeze={squeeze} />
+  <Hero
+    {theme}
+    phase={look.phase}
+    {special}
+    asking={asking && !running && countdown === 0}
+    {mood}
+    cps={cps.current}
+    {speech}
+    {expression}
+    {pulse}
+    onpoke={poke}
+    onpet={pet}
+    onsqueeze={squeeze}
+    onsnowman={(step) => react(snowmanLines[step])}
+    ongift={() => react(brain.pick("gift", giftLines))}
+    onanswer={answer}
+  />
 
   <div class="controls">
     <button
@@ -480,12 +630,14 @@
         {:else if tab === "stats"}
           <StatsPanel stats={lifetime} onreset={async () => (lifetime = await api.resetStats())} />
         {:else}
-          <GlorpPanel bind:settings onhotkey={changeHotkey} onquit={() => api.quit()} />
+          <GlorpPanel bind:settings {theme} {phase} {calendar} lat={place.lat} wearing={special} {tryingOn} ontry={tryOn} onhotkey={changeHotkey} onquit={() => api.quit()} />
         {/if}
       </div>
     {/key}
   </main>
 </div>
+
+{#if gusting}<Gust />{/if}
 
 <style>
   .app {
