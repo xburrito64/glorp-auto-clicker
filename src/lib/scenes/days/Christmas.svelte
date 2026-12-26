@@ -53,9 +53,14 @@
 
 <svg class="lights" class:clicking viewBox="0 0 376 40" aria-hidden="true">
   <path class="wire" d="M0 2 Q62.6 26 125.3 2 Q188 26 250.6 2 Q313.3 26 376 2" />
+  <!-- each color glows as one -->
+  {#each COLORS as color, c (c)}
+    <g class="halo" class:on={clicking && c === lit % 4} style="fill:{color}; animation-delay:{c * -0.9}s">
+      {#each BULBS.filter((_, i) => i % 4 === c) as b (b.x)}<circle transform="translate({b.x} {b.y}) rotate({b.tilt})" cy="9" r="9" />{/each}
+    </g>
+  {/each}
   {#each BULBS as b, i (i)}
     <g transform="translate({b.x} {b.y}) rotate({b.tilt})">
-      <circle class="halo" class:on={clicking && i % 4 === lit % 4} style="fill:{b.color}; animation-delay:{(i % 4) * -0.9}s" cx="0" cy="9" r="9" />
       <rect class="socket" x="-2.5" y="0" width="5" height="4.5" rx="1" />
       <path d="M-3.6 5 Q0 2.5 3.6 5 Q5 11 0 15 Q-5 11 -3.6 5 Z" style="fill:{b.color}" />
     </g>

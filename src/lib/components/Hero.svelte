@@ -13,6 +13,7 @@
   import WinterScene from "$lib/scenes/WinterScene.svelte";
   import Festive from "$lib/scenes/Festive.svelte";
   import type { Mood } from "$lib/types";
+  import { pacer } from "$lib/pacer";
 
   let {
     theme,
@@ -128,7 +129,8 @@
   }
 
   let stage: HTMLDivElement;
-  let look = $state({ x: 0, y: 0 });
+  /** Where he should look. Not state on purpose: the mascot picks it up at its own pace. */
+  const look = { x: 0, y: 0 };
   let rings = $state<{ id: number; x: number }[]>([]);
   let ringId = 0;
 
@@ -141,13 +143,17 @@
     });
   });
 
+  // The window can't be resized, so where he stands only needs measuring once.
+  let box: DOMRect | undefined;
+  function lookAt(x: number, y: number) {
+    look.x = x;
+    look.y = y;
+    pacer.nudge();
+  }
   function track(e: MouseEvent) {
-    if (!stage) return;
-    const r = stage.getBoundingClientRect();
-    look = {
-      x: (e.clientX - (r.left + r.width / 2)) / (r.width * 0.9),
-      y: (e.clientY - (r.top + r.height * 0.55)) / (r.height * 1.2),
-    };
+    box ??= stage?.getBoundingClientRect();
+    if (!box) return;
+    lookAt((e.clientX - (box.left + box.width / 2)) / (box.width * 0.9), (e.clientY - (box.top + box.height * 0.55)) / (box.height * 1.2));
   }
 
   // ---- snow and leaves settle on him while he sits still. In summer he slowly melts instead.
@@ -302,26 +308,29 @@
     { l: 36, s: 11, d: 10, delay: -7 },
   ];
   const stars = [
-    { l: 12, t: 20, d: 2.4 },
-    { l: 84, t: 14, d: 3.1 },
-    { l: 70, t: 40, d: 2.1 },
-    { l: 26, t: 56, d: 2.8 },
-    { l: 93, t: 62, d: 3.5 },
-    { l: 5, t: 72, d: 2.2 },
-    { l: 50, t: 10, d: 2.9 },
+    { l: 12, t: 20 },
+    { l: 84, t: 14 },
+    { l: 70, t: 40 },
+    { l: 26, t: 56 },
+    { l: 93, t: 62 },
+    { l: 5, t: 72 },
+    { l: 50, t: 10 },
   ];
 
   const Mascot = $derived(theme.mascot);
 </script>
 
 <svelte:window onmousemove={track} />
-<svelte:document onmouseleave={() => (look = { x: 0, y: 0 })} />
+<svelte:document onmouseleave={() => lookAt(0, 0)} />
 
 <div class="hero" class:beaming={doing === "beam"} class:flipped={doing === "flip"}>
   <div class="world">
   {#if isDark(theme, phase)}
-    {#each stars as s, i (i)}
-      <span class="star" style="left:{s.l}%; top:{s.t}%; animation-duration:{s.d}s"></span>
+    <!-- they twinkle in three groups -->
+    {#each [2.4, 3.1, 2.8] as secs, n (n)}
+      <div class="stars" style="animation-duration:{secs}s; animation-delay:{n * -0.9}s">
+        {#each stars.filter((_, i) => i % 3 === n) as s (s.l)}<span class="star" style="left:{s.l}%; top:{s.t}%"></span>{/each}
+      </div>
     {/each}
   {/if}
   {#if snowing}
@@ -510,6 +519,12 @@
     opacity: 0.55;
     animation: float linear infinite;
   }
+  .stars {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    animation: twinkle ease-in-out infinite;
+  }
   .star {
     position: absolute;
     width: 3px;
@@ -517,11 +532,6 @@
     border-radius: 50%;
     background: #fff;
     box-shadow: 0 0 6px 1px rgb(255 255 255 / 0.6);
-    animation: twinkle ease-in-out infinite;
-  }
-  :global(.calm) .bubble,
-  :global(.calm) .star {
-    will-change: transform, opacity;
   }
   .ring {
     position: absolute;
@@ -560,8 +570,8 @@
     100% { transform: translateY(-230px) translateX(-4px); }
   }
   @keyframes twinkle {
-    0%, 100% { opacity: 0.2; transform: scale(0.6); }
-    50% { opacity: 1; transform: scale(1.2); }
+    0%, 100% { opacity: 0.2; }
+    50% { opacity: 1; }
   }
   @keyframes ring {
     0% { transform: scale(0.4); opacity: 1; }

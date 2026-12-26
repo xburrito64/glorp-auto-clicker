@@ -7,12 +7,13 @@
   let beaming = $state(false);
   let trips = 0;
   let rounds = $state(0);
+  let met = $state(false);
   function call() {
     if (beaming) return;
     beaming = true;
     stunt("beam");
     setTimeout(() => {
-      beaming = false;
+      beaming = met = false;
       rounds += 1;
       say(beamedLines[trips++ % beamedLines.length]);
     }, 3000);
@@ -33,7 +34,7 @@
 {/if}
 {#key rounds}
   <div class="zoom" class:away={beaming}>
-    <button type="button" class="flyby" onclick={call} aria-label="Wave at cousin Blorp">{@render blorp()}</button>
+    <button type="button" class="flyby" onclick={call} onpointerenter={() => (met = true)} onpointerleave={() => (met = false)} data-still={met || beaming ? "" : undefined} aria-label="Wave at cousin Blorp">{@render blorp()}</button>
   </div>
 {/key}
 
@@ -42,8 +43,6 @@
   .zoom { position: absolute; inset: 0; pointer-events: none; z-index: 1; transition: transform 0.45s cubic-bezier(0.6, -0.4, 0.8, 0.5); }
   .zoom.away { transform: translateY(-140px); }
   .flyby { pointer-events: auto; }
-  .away .flyby { animation-play-state: paused; }
-  .flyby:hover { animation-play-state: paused; }
   .over { position: absolute; left: calc(50% - 45px); top: -4px; width: 90px; height: 58px; z-index: 4; animation: arrive 3s ease-in-out both; }
   .flyby :global(svg), .over :global(svg) { width: 100%; height: 100%; overflow: visible; }
   .beam { position: absolute; left: calc(50% - 82px); top: 34px; width: 164px; bottom: 6px; z-index: 1; clip-path: polygon(34% 0, 66% 0, 100% 100%, 0 100%); background: linear-gradient(rgb(255 250 170 / 0.9), rgb(200 255 190 / 0.35)); transform-origin: top; animation: beam 3s ease-in-out both; }

@@ -8,6 +8,7 @@
   import type { MascotProps } from "../index";
   import { LEAF, LEAF_COLORS, PETAL } from "$lib/scenes/shapes";
   import { fade } from "svelte/transition";
+  import { pacer } from "$lib/pacer";
   import DugOut from "./DugOut.svelte";
   import Wardrobe, { hidesAntenna, orbSpot } from "./Wardrobe.svelte";
 
@@ -18,9 +19,39 @@
   const anim = $derived(expression?.anim ?? MOOD_FACES[mood].anim);
 
   // One bounce per click at low speeds, capped so fast clicking stays readable.
-  const bounce = $derived(Math.min(0.6, Math.max(0.18, 1 / Math.max(cps, 0.1))));
-  const lx = $derived(Math.max(-1, Math.min(1, look.x)) * 6);
-  const ly = $derived(Math.max(-1, Math.min(1, look.y)) * 5);
+  // In a few fixed steps, or he'd have to be restyled for every little change of speed.
+  const bounce = $derived(cps > 5.3 ? 0.18 : Math.min(0.6, Math.round(20 / Math.max(cps, 0.1)) / 20));
+
+  // His face and eyes follow the mouse, a few pixels at most. That happens outside of Svelte and
+  // CSS transitions: restyling all of him for every twitch of the mouse was most of the CPU use.
+  const EASE_MS = 90;
+  const SEEN = 0.12; // smaller moves (in his own 240x240 units) can't be seen
+  const looking = { x: 0, y: 0 };
+  const shown = { x: 0, y: 0 };
+  const parts = new Map<SVGElement, number>();
+  const turn = (el: SVGElement, depth: number) => (el.style.transform = `translate(${(shown.x * depth).toFixed(2)}px, ${(shown.y * depth).toFixed(2)}px)`);
+  function follows(el: SVGElement, depth: number) {
+    parts.set(el, depth);
+    turn(el, depth);
+    return { destroy: () => void parts.delete(el) };
+  }
+  $effect(() => {
+    if (!look) return;
+    const at = look;
+    return pacer.add((dt) => {
+      const tx = Math.max(-1, Math.min(1, at.x)) * 6;
+      const ty = Math.max(-1, Math.min(1, at.y)) * 5;
+      const k = 1 - Math.exp(-dt / EASE_MS);
+      looking.x += (tx - looking.x) * k;
+      looking.y += (ty - looking.y) * k;
+      if (Math.abs(looking.x - shown.x) >= SEEN || Math.abs(looking.y - shown.y) >= SEEN) {
+        shown.x = looking.x;
+        shown.y = looking.y;
+        for (const [el, depth] of parts) turn(el, depth);
+      }
+      return Math.abs(tx - looking.x) >= SEEN || Math.abs(ty - looking.y) >= SEEN;
+    });
+  });
 
   const uid = Math.random().toString(36).slice(2, 8);
   const BODY =
@@ -66,7 +97,7 @@
 <div
   class="glorp mood-{mood} {anim ? `anim-${anim}` : ''}"
   class:held
-  style="--bounce:{bounce}s; --lx:{lx}px; --ly:{ly}px; --blush:{face.blush ?? 0.8}"
+  style="--bounce:{bounce}s; --blush:{face.blush ?? 0.8}"
 >
   <svg viewBox="0 0 240 240" aria-hidden="true">
     <defs>
@@ -84,7 +115,6 @@
         <stop offset="0" style="stop-color: var(--glorp-orb); stop-opacity: 0.9" />
         <stop offset="1" style="stop-color: var(--glorp-orb); stop-opacity: 0" />
       </radialGradient>
-      <clipPath id="clip-{uid}"><path d={BODY} /></clipPath>
       <!-- lower half only: used for half-closed "annoyed" eyes -->
       <clipPath id="lid-{uid}"><path d="M70 125 Q96 119 122 125 V160 H70 Z M170 125 Q144 119 118 125 V160 H170 Z" /></clipPath>
     </defs>
@@ -93,7 +123,7 @@
 
     <!-- not part of what starts over with each reaction: the puddle has to flow back into him -->
     {#if season === "summer"}
-      <path class="puddle" class:solid={melt === 0} style="transform:{melt > 0.2 ? `scale(${0.7 + 0.35 * melt}, ${0.35 + 0.65 * melt})` : "scale(0)"}" d="M26 214 C30 202 58 203 78 204 C110 198 150 200 172 204 C196 202 216 206 215 215 C212 226 180 222 160 226 C130 231 96 228 74 224 C50 228 24 224 26 214 Z" />
+      <path class="puddle" class:solid={melt === 0} class:spreading={melt > 0 && melt < 0.24} style="transform:{melt > 0.2 ? `scale(${0.7 + 0.35 * melt}, ${0.35 + 0.65 * melt})` : "scale(0)"}" d="M26 214 C30 202 58 203 78 204 C110 198 150 200 172 204 C196 202 216 206 215 215 C212 226 180 222 160 226 C130 231 96 228 74 224 C50 228 24 224 26 214 Z" />
     {/if}
     {#key expression?.id}
       <g class="jump">
@@ -117,11 +147,10 @@
           <path d={BODY} fill="url(#body-{uid})" class="stroke" stroke-width="4" stroke-linejoin="round" />
 
           <!-- little bubbles floating inside the slime -->
-          <g clip-path="url(#clip-{uid})" class="inner-bubbles">
-            <circle cx="156" cy="188" r="5" />
-            <circle cx="174" cy="170" r="3" />
-            <circle cx="70" cy="184" r="4" />
-            <circle cx="112" cy="192" r="2.5" />
+          <g class="inner-bubbles">
+            <g><circle cx="156" cy="188" r="5" /><circle cx="74" cy="166" r="3" /></g>
+            <g><circle cx="172" cy="172" r="3" /><circle cx="70" cy="186" r="4" /></g>
+            <g><circle cx="112" cy="192" r="2.5" /></g>
           </g>
 
           <!-- gloss -->
@@ -134,7 +163,7 @@
           {#if hat}<Wardrobe layer="brim" {hat} />{/if}
           <Wardrobe layer="snow" {hat} {pile} {leaves} />
 
-          <g class="face">
+          <g class="face" use:follows={0.5}>
             <!-- whiskers -->
             <g class="whiskers stroke" stroke-width="2.5" stroke-linecap="round" opacity="0.45">
               <path d="M58 146 L38 141" /><path d="M58 154 L37 157" />
@@ -152,15 +181,15 @@
 
             <!-- eyes -->
             {#if face.eyes === "normal" || face.eyes === "teary" || face.eyes === "shiny"}
-              <g class="eyes follow">
-                {#each EYES as x (x)}
-                  <g class="eye">
+              <g class="eyes" use:follows={0.6}>
+                <g class="eye">
+                  {#each EYES as x (x)}
                     <ellipse cx={x} cy="128" rx="16" ry="19" class="fill-eye" />
                     <circle cx={x - 5} cy="120" r={face.eyes === "normal" ? 6 : 7.5} fill="#fff" />
                     <circle cx={x + 5} cy="134" r={face.eyes === "normal" ? 2.6 : 3.6} fill="#fff" />
                     {#if face.eyes !== "normal"}<circle cx={x + 6} cy="121" r="2" fill="#fff" />{/if}
-                  </g>
-                {/each}
+                  {/each}
+                </g>
                 {#if face.eyes === "teary"}
                   {#each EYES as x (x)}
                     <path class="welling" d="M{x - 14} 137 Q{x - 7} 133 {x} 137 Q{x + 7} 141 {x + 14} 137 A16 19 0 0 1 {x - 14} 137 Z" />
@@ -169,7 +198,7 @@
                 {/if}
               </g>
             {:else if face.eyes === "wide"}
-              <g class="eyes follow">
+              <g class="eyes" use:follows={0.6}>
                 {#each EYES as x (x)}
                   <ellipse cx={x} cy="126" rx="18.5" ry="23" class="fill-eye" />
                   <circle cx={x - 5} cy="115" r="8" fill="#fff" />
@@ -182,7 +211,7 @@
             {:else if face.eyes === "closed"}
               <g class="lines thick"><path d="M83 126 Q96 141 109 126" /><path d="M131 126 Q144 141 157 126" /></g>
             {:else if face.eyes === "wink"}
-              <g class="eyes follow">
+              <g class="eyes" use:follows={0.6}>
                 <ellipse cx="96" cy="128" rx="16" ry="19" class="fill-eye" />
                 <circle cx="91" cy="120" r="6" fill="#fff" /><circle cx="101" cy="134" r="2.6" fill="#fff" />
               </g>
@@ -199,14 +228,14 @@
               </g>
               <g class="lines lids"><path d="M79 124 Q96 119 113 124" /><path d="M161 124 Q144 119 127 124" /></g>
             {:else if face.eyes === "dots"}
-              <g class="eyes follow">
+              <g class="eyes" use:follows={0.6}>
                 {#each EYES as x (x)}
                   <ellipse cx={x} cy="130" rx="8" ry="9.5" class="fill-eye" />
                   <circle cx={x - 2.5} cy="126" r="2.8" fill="#fff" />
                 {/each}
               </g>
             {:else if face.eyes === "heart"}
-              <g class="eyes follow">
+              <g class="eyes" use:follows={0.6}>
                 {#each EYES as x (x)}
                   <g transform="translate({x} 125) scale(1.18)">
                     <g class="heart-eye">
@@ -218,7 +247,7 @@
               </g>
             {:else if face.eyes === "star"}
               <!-- the stars shine inside his own big eyes, so he still looks like himself -->
-              <g class="eyes follow">
+              <g class="eyes" use:follows={0.6}>
                 {#each EYES as x (x)}
                   <ellipse cx={x} cy="128" rx="17" ry="20" class="fill-eye" />
                   {#if !shaded}<g transform="translate({x} 129)"><path class="star-eye" d={STAR} /></g>{/if}
@@ -226,7 +255,7 @@
                 {/each}
               </g>
             {:else if face.eyes === "spiral"}
-              <g class="eyes follow">
+              <g class="eyes" use:follows={0.6}>
                 {#each EYES as x (x)}
                   <ellipse cx={x} cy="128" rx="17" ry="20" class="fill-eye" />
                   <g transform="translate({x} 128)">
@@ -406,11 +435,14 @@
   .glorp {
     width: 100%;
     height: 100%;
+    /* Without a layer of its own, the browser repaints all his parts whenever one of them moves. */
+    will-change: transform;
   }
   svg {
     width: 100%;
     height: 100%;
     overflow: visible;
+    pointer-events: none; /* the button around him takes the mouse */
   }
   svg * {
     transform-box: view-box;
@@ -556,31 +588,11 @@
     animation: splash-3 0.7s ease-out 0.1s forwards;
   }
 
-  /* While paced (see lib/pacer.ts), moving parts keep their own layers: cheaper small steps. */
-  :global(.calm) .glorp,
-  :global(.calm) .jump,
-  :global(.calm) .squish,
-  :global(.calm) .antenna,
-  :global(.calm) .ear,
-  :global(.calm) .eye,
-  :global(.calm) .orb-glow,
-  :global(.calm) .inner-bubbles circle {
-    will-change: transform;
-  }
-
   /* --- base layers --- */
   .jump,
   .squish {
     transform-origin: 120px 208px;
     transition: transform 0.18s ease-out;
-  }
-  .face {
-    transform: translate(calc(var(--lx) * 0.5), calc(var(--ly) * 0.5));
-    transition: transform 0.3s ease-out;
-  }
-  .follow {
-    transform: translate(calc(var(--lx) * 0.6), calc(var(--ly) * 0.6));
-    transition: transform 0.2s ease-out;
   }
   .eye {
     transform-origin: 120px 128px;
@@ -601,20 +613,16 @@
     transform-origin: 170px 100px;
     animation: twitch-r 9s ease-in-out infinite 1.5s;
   }
-  .inner-bubbles circle {
+  .inner-bubbles g {
     fill: var(--glorp-light);
     opacity: 0.7;
     animation: rise 5s linear infinite;
   }
-  .inner-bubbles circle:nth-child(2) {
+  .inner-bubbles g:nth-child(2) {
     animation-duration: 6.5s;
     animation-delay: -2s;
   }
-  .inner-bubbles circle:nth-child(3) {
-    animation-duration: 5.8s;
-    animation-delay: -3.5s;
-  }
-  .inner-bubbles circle:nth-child(4) {
+  .inner-bubbles g:nth-child(3) {
     animation-duration: 4.4s;
     animation-delay: -1s;
   }
@@ -806,22 +814,24 @@
     stroke: #a8265a;
     stroke-width: 2.6;
   }
+  /* Melting goes in tiny bits, second by second, so only coming back needs a soft change. */
   .melt {
     transform-origin: 120px 212px;
-    transition: transform 1s ease-in-out;
   }
   .melt.solid {
-    transition-duration: 0.25s;
+    transition: transform 0.25s ease-in-out;
   }
   .puddle {
     fill: var(--glorp-mid);
     stroke: var(--glorp-outline);
     stroke-width: 4;
     transform-origin: 120px 212px;
+  }
+  .puddle.spreading {
     transition: transform 1s ease-in-out;
   }
   .puddle.solid {
-    transition-duration: 0.3s;
+    transition: transform 0.3s ease-in-out;
   }
   .whirl {
     animation-duration: 0.8s;

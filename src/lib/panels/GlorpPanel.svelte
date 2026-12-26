@@ -76,7 +76,7 @@
         title={t.blurb}
       >
         <span class="preview">
-          <span class="mini"><Mascot mood="idle" cps={0} look={{ x: 0, y: 0 }} outfit={t.outfit} /></span>
+          <span class="mini"><Mascot mood="idle" cps={0} outfit={t.outfit} /></span>
         </span>
         <span class="tname">{t.name}</span>
       </button>
@@ -99,7 +99,7 @@
         title={tryingOn?.id === d.id ? "Take it off again" : "Try it on"}
       >
         <span class="preview tall">
-          <span class="mini"><Mascot mood="idle" cps={0} look={{ x: 0, y: 0 }} outfit={{ ...theme.outfit, ...d.outfit }} /></span>
+          <span class="mini"><Mascot mood="idle" cps={0} outfit={{ ...theme.outfit, ...d.outfit }} /></span>
         </span>
         <span class="tname">{d.name}</span>
         <span class="when">{tryingOn?.id === d.id ? "trying it on" : when(d)}</span>

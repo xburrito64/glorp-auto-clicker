@@ -45,8 +45,8 @@ export interface MascotProps {
   mood: Mood;
   /** Current clicks per second, used to speed up animations. */
   cps: number;
-  /** Where the pointer is relative to the mascot, each axis in -1..1. */
-  look: { x: number; y: number };
+  /** Where the pointer is relative to the mascot, each axis in -1..1. Changes in place; see lib/pacer.ts. */
+  look?: { x: number; y: number };
   /** A reaction's face, overriding the mood's default face. */
   expression?: Expression | null;
   /** True while the mascot is being squeezed (mouse held down on it). */

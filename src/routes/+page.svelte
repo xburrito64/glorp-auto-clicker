@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick as settled, untrack } from "svelte";
   import { fly } from "svelte/transition";
-  import { Tween } from "svelte/motion";
   import { cubicOut } from "svelte/easing";
   import { api, on } from "$lib/api";
   import { applyTheme, getTheme, seasonTheme, type Theme } from "$lib/themes";
@@ -15,7 +14,7 @@
   import { L, lineText, withExtras } from "$lib/themes/glorp/lines";
   import { Brain, lineDuration } from "$lib/brain";
   import { fmtClock, fmtCps } from "$lib/format";
-  import { Pacer } from "$lib/pacer";
+  import { pacer } from "$lib/pacer";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Gust, { GUST_COVERED_MS, GUST_MS } from "$lib/components/Gust.svelte";
   import Hero from "$lib/components/Hero.svelte";
@@ -31,9 +30,11 @@
   const IDLE_MIN = 14_000;
   const IDLE_MAX = 30_000;
   const CLICK_LINE_EVERY = 3_200;
-  /** Animation frame rates: full while you're with him, calmer while you're elsewhere. */
-  const FPS_ELSEWHERE = 30;
-  const FPS_ASLEEP = 15;
+  /** Redraws per second: enough to look smooth while you're with him, fewer when you're not. */
+  const PACE_HERE = { calm: 20, lively: 30, quick: 60 };
+  const PACE_ELSEWHERE = { calm: 15, lively: 30, quick: 30 };
+  const PACE_CLICKING = PACE_ELSEWHERE;
+  const PACE_ASLEEP = { calm: 10, lively: 20, quick: 30 };
   const MILESTONES = [100, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 10_000_000];
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
@@ -52,7 +53,7 @@
   let clock = $state(Date.now());
   let clockTimer: ReturnType<typeof setInterval> | undefined;
 
-  const cps = new Tween(0, { duration: 300, easing: cubicOut });
+  let cps = $state(0);
 
   // ---------------------------------------------------------------- what he's wearing
 
@@ -191,7 +192,7 @@
 
   const ctx = (): LineContext => ({
     hotkey: prettyHotkey(settings.hotkey),
-    cps: cps.target,
+    cps,
     clicks,
     total: lifetime.totalClicks,
     pokes: lifetime.pokes,
@@ -225,7 +226,7 @@
   let lastRunLineAt = 0;
   function nextRunLine() {
     const l = lines;
-    const speed = cps.target || avgCps;
+    const speed = cps || avgCps;
     runLine =
       speed >= 50 ? brain.pick("turbo", l.turbo) : speed > 0 && speed < 1 ? brain.pick("slow", l.slow) : brain.pick("clicking", l.clicking);
   }
@@ -234,8 +235,7 @@
   let now = $state(Date.now());
   const sleepy = $derived(!running && countdown === 0 && now - lastActivity > SLEEP_AFTER_MS);
 
-  const pacer = new Pacer();
-  $effect(() => pacer.setRate(sleepy ? FPS_ASLEEP : focused || hovering ? 0 : FPS_ELSEWHERE));
+  $effect(() => pacer.setPace(running ? PACE_CLICKING : sleepy ? PACE_ASLEEP : focused || hovering ? PACE_HERE : PACE_ELSEWHERE));
 
   const mood = $derived.by<Mood>(() => {
     if (countdown > 0) return "countdown";
@@ -383,6 +383,7 @@
   }
 
   onMount(() => {
+    pacer.start();
     const unlisten: Promise<() => void>[] = [];
 
     unlisten.push(
@@ -394,7 +395,7 @@
           flash = null;
           clicks = 0;
           avgCps = 0;
-          cps.set(0, { duration: 0 });
+          cps = 0;
           runStartedAt = Date.now();
           clock = runStartedAt;
           runLine = null;
@@ -407,7 +408,7 @@
             }
           }, 250);
         } else {
-          cps.target = 0;
+          cps = 0;
           wake();
           const l = lines;
           if (reason === "done") {
@@ -420,7 +421,7 @@
       on("clicker-stats", (s) => {
         if (s.clicks !== clicks) pulse += 1;
         clicks = s.clicks;
-        cps.target = s.cps;
+        cps = s.cps;
         if (s.avgCps > 0) avgCps = s.avgCps;
       }),
       on("stats-updated", (s) => {
@@ -538,7 +539,11 @@
     const noMenu = (e: MouseEvent) => {
       if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
     };
-    window.addEventListener("pointermove", wake);
+    // Moving the mouse keeps him awake; noticing once a second is plenty.
+    const stirred = () => {
+      if (Date.now() - lastActivity > 1000) wake();
+    };
+    window.addEventListener("pointermove", stirred);
     window.addEventListener("keydown", wake);
     document.addEventListener("contextmenu", noMenu);
     const enter = () => (hovering = true);
@@ -555,11 +560,11 @@
       clearInterval(tick);
       clearInterval(clockTimer);
       cancelCountdown();
-      pacer.destroy();
+      pacer.stop();
       window.removeEventListener("focus", focus);
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointermove", stirred);
       window.removeEventListener("keydown", wake);
       document.removeEventListener("contextmenu", noMenu);
       document.documentElement.removeEventListener("mouseenter", enter);
@@ -585,7 +590,7 @@
     {special}
     asking={asking && !running && countdown === 0}
     {mood}
-    cps={cps.current}
+    {cps}
     {speech}
     {expression}
     {pulse}
