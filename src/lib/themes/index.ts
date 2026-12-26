@@ -1,6 +1,7 @@
 // Theme registry. A theme is a set of CSS variables plus a mascot component.
 // To add a new theme: copy one below, change the colors, and (optionally) point
 // `mascot` at a different character component in its own folder.
+import type { Gaze } from "$lib/gaze";
 import type { Component } from "svelte";
 import Glorp from "./glorp/Glorp.svelte";
 import { glorpLines, type Extras, type Lines } from "./glorp/lines";
@@ -45,8 +46,8 @@ export interface MascotProps {
   mood: Mood;
   /** Current clicks per second, used to speed up animations. */
   cps: number;
-  /** Where the pointer is relative to the mascot, each axis in -1..1. Changes in place; see lib/pacer.ts. */
-  look?: { x: number; y: number };
+  /** Where he looks. Without one, straight ahead. */
+  look?: Gaze;
   /** A reaction's face, overriding the mood's default face. */
   expression?: Expression | null;
   /** True while the mascot is being squeezed (mouse held down on it). */

@@ -13,6 +13,9 @@ Aaron "really really" likes them.
 **0.3.1** (26.12.2026, released): as light as possible while open, too. Aaron saw 6.5% CPU
 and 170 MB with the winter look, all presents open and the mouse moving, and wanted it "as low as we can".
 
+**0.3.2** (26.12.2026, finished, not released): completely smooth. 0.3.1 moved him in 20-30 steps a second
+and Aaron saw it right away: being completely smooth is "something I really need", more important than savings.
+
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
 
 ## What matters
@@ -20,6 +23,8 @@ Ideas still open: hold-down mode, click sequences over several saved spots, more
 - Glorp is the heart of it: cute, playful, alive. Savings must never take that away while someone's with him.
 - Closing the window tucks him into the tray; he keeps working from there.
 - Clicks are exactly on time, whether the window is open or not.
+- **Completely smooth comes before savings** (Aaron): whatever can be seen moves at the monitor's full rate,
+  always. Save where nobody can see it.
 - In the background he's a guest: nobody should ever find him near the top of Task Manager.
 
 ## Decisions
@@ -78,31 +83,45 @@ Where: `src/lib/seasons` (dates, sun, lines), `src/lib/scenes` (backgrounds, dec
 `npm test` checks dates and sunsets. In the browser preview, `?now=2026-12-24T22:00` travels in time,
 `&zone=Australia/Sydney` in space, `&old` is someone updating, `&seen=2026-autumn` shows the arrival.
 
-### When Glorp moves (0.3.1)
+### When Glorp moves (0.3.2)
 
-What counts is **how often the window is redrawn**, hardly what moves: every redraw costs about 0.4% of a
-core per frame-per-second. Left alone, a webview redraws at the monitor's full rate (143 times a second)
-as long as anything moves. So `src/lib/pacer.ts` is a conductor: it holds every CSS animation and moves
-them all together, in steps. Slow things (snow, breathing) move less than a pixel per step anyway.
+**Every movement gets every frame the monitor shows** (143 a second here), also while another app is active,
+while clicking and while he's asleep. 0.3.1 had a "conductor" that moved everything in 12-30 steps a second
+to save CPU. It looked choppy, so it's gone; don't bring back anything like it.
 
-Measured winter day, all presents open, share of one core (Task Manager shows this divided by 24 here):
+What makes it affordable is how a frame gets made, not how many there are:
 
-| Glorp is… | Steps per second (slow / quick loops / one-off reactions) | 0.3.0 | 0.3.1 |
+- **The browser moves things by itself.** Animate `transform` and `opacity` only, in CSS: then this page does
+  nothing at all per frame. Anything run by a timer or `requestAnimationFrame` costs 2-3 times as much.
+- **His gaze** (`src/lib/gaze.ts`) follows the mouse the same way: each time the mouse moves he gets a finished
+  curve from where he is to where he should look, a soft spring that flows into the next one.
+- **Drawn by the processor, in the browser's own graphics process** (`--disable-gpu`, but never together with
+  `--in-process-gpu`: that puts each frame on screen in an expensive way, 51% instead of 30%). The graphics
+  card would be a little cheaper (20-22%), but stutters 30-200 ms whenever something new appears.
+- **Big see-through layers are the expensive part.** Seven stars on three sky-sized layers cost as much as
+  all of the snow; now each twinkles on its own tiny layer.
+- **When another window hides him completely** (`src-tauri/src/covered.rs`), everything holds still, and
+  carries on within 0.15 s of being visible again. When in doubt he counts as visible.
+
+Winter with presents, share of one core (Task Manager shows this divided by 24 here):
+
+| Glorp is… | 0.3.0 | 0.3.1 (choppy) | 0.3.2 |
 |---|---|---|---|
-| in use | 20 / 30 / 60, slow ones 15 after 6 s without the mouse | 29% | 8% |
-| in use, fast gaming mouse moving over him | same | 108% | 15% |
-| open, another app active | 12 / 24 / 30 | 15% | 5% |
-| clicking | 12 / 24 / 30 | 56% | 18% |
-| asleep | 8 / 20 / 30 | | |
-| in the tray or minimized | nothing at all | 0-1% | 0% |
+| in use, day / night | 29% | 8% | 30% / 33% |
+| fast gaming mouse moving over him | 108% | 15% | 47% |
+| open, another app active | 15% | 5% | same as in use |
+| clicking | 56% | 18% | 58% |
+| hidden by another window | not measured | not measured | 2% |
+| in the tray or minimized | 0-1% | 0% | 0% |
 
-Memory: open 125-214 MB before, about 55-85 MB now. In the tray 5 MB (2 MB if started there).
+Checked with recordings of what reaches the screen: 144 frames a second in every season and on every special
+day, asleep, and through a tour of tabs, presents, pokes and starting; no gap longer than 14 ms.
 
-- **New animations need nothing special**, the conductor finds them. Keep things that never move out of
-  moving layers, and don't animate anything but `transform` and `opacity`. `data-still` pauses an element.
+Memory: open 125-214 MB in 0.3.0, about 55-105 MB now. In the tray 5 MB (2 MB if started there).
+
 - **The mouse.** A 1000 Hz mouse made the browser spend a quarter of a core just on receiving messages.
   `src-tauri/vendor/wry` is wry 0.57.0 plus `src/webview2/visual.rs`: the browser only draws, our window
-  gets the mouse, and pauses 35 ms after each movement (8 ms while dragging) so Windows merges the rest.
+  gets the mouse, and pauses 16 ms after each movement (8 ms while dragging) so Windows merges the rest.
   Clicks and keys aren't held up noticeably. When updating Tauri, carry this over: copy the new wry,
   add `visual.rs` and its call in `webview2/mod.rs`. If the visual way fails, wry's normal one is used.
 - **No browser in the tray.** 60 s after closing, the webview is let go; a start into the tray doesn't
@@ -111,12 +130,11 @@ Memory: open 125-214 MB before, about 55-85 MB now. In the tray 5 MB (2 MB if st
   Every way of showing or hiding the window has to go through `show_main` / `hide_main`.
 - **Tidying up** (`tidy_up`): starting leaves about 30 MB of leftovers, so the webview is told to clean
   up 2 s after the start and every 30 s. No stutter or flicker, checked by filming the window.
-- **Browser flags** (`additionalBrowserArgs`): drawing without the graphics card costs the same CPU and
-  saves 27 MB; graphics and network run inside the browser process. Setting this replaces wry's own
-  flags, so those are repeated at the front.
+- **Browser flags** (`additionalBrowserArgs`): drawing without the graphics card (see above); the network runs
+  inside the browser process. Setting this replaces wry's own flags, so those are repeated at the front.
 - **The click engine** stays awake before a click only as long as this PC tends to oversleep, learned as
   it runs. Precision is unchanged.
-- Tried without gain: 60 fps cap, V8's lite and small-heap modes, square corners, no snow.
+- Tried without gain: V8's lite and small-heap modes, square corners, no snow.
 - The Glorps in the theme picker only move while hovered.
 - What he'd have said to an empty room waits: the hello on first open, milestone parties, and how
   many clicks he did while hidden.
@@ -128,3 +146,4 @@ fixed ticks, and work in step with the monitor showed anything from 1% to 57% fo
 Use `QueryProcessCycleTime`, over all of Glorp's processes including `msedgewebview2.exe`.
 For tests, build with another `identifier`, so real settings and stats stay untouched. Move the mouse for
 real (`SendInput`, 1000 times a second): moves sent through the debugger skip the most expensive part.
+For smoothness, record a trace and look at the gaps between `Display::DrawAndSwap`; the average hides stutters.

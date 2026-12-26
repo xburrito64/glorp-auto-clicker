@@ -8,7 +8,6 @@
   import type { MascotProps } from "../index";
   import { LEAF, LEAF_COLORS, PETAL } from "$lib/scenes/shapes";
   import { fade } from "svelte/transition";
-  import { pacer } from "$lib/pacer";
   import DugOut from "./DugOut.svelte";
   import Wardrobe, { hidesAntenna, orbSpot } from "./Wardrobe.svelte";
 
@@ -22,36 +21,8 @@
   // In a few fixed steps, or he'd have to be restyled for every little change of speed.
   const bounce = $derived(cps > 5.3 ? 0.18 : Math.min(0.6, Math.round(20 / Math.max(cps, 0.1)) / 20));
 
-  // His face and eyes follow the mouse, a few pixels at most. That happens outside of Svelte and
-  // CSS transitions: restyling all of him for every twitch of the mouse was most of the CPU use.
-  const EASE_MS = 90;
-  const SEEN = 0.12; // smaller moves (in his own 240x240 units) can't be seen
-  const looking = { x: 0, y: 0 };
-  const shown = { x: 0, y: 0 };
-  const parts = new Map<SVGElement, number>();
-  const turn = (el: SVGElement, depth: number) => (el.style.transform = `translate(${(shown.x * depth).toFixed(2)}px, ${(shown.y * depth).toFixed(2)}px)`);
-  function follows(el: SVGElement, depth: number) {
-    parts.set(el, depth);
-    turn(el, depth);
-    return { destroy: () => void parts.delete(el) };
-  }
-  $effect(() => {
-    if (!look) return;
-    const at = look;
-    return pacer.add((dt) => {
-      const tx = Math.max(-1, Math.min(1, at.x)) * 6;
-      const ty = Math.max(-1, Math.min(1, at.y)) * 5;
-      const k = 1 - Math.exp(-dt / EASE_MS);
-      looking.x += (tx - looking.x) * k;
-      looking.y += (ty - looking.y) * k;
-      if (Math.abs(looking.x - shown.x) >= SEEN || Math.abs(looking.y - shown.y) >= SEEN) {
-        shown.x = looking.x;
-        shown.y = looking.y;
-        for (const [el, depth] of parts) turn(el, depth);
-      }
-      return Math.abs(tx - looking.x) >= SEEN || Math.abs(ty - looking.y) >= SEEN;
-    });
-  });
+  /** His face and eyes follow the mouse; in the little previews he looks straight ahead. */
+  const follows = (el: SVGElement, depth: number) => look?.follow(el, depth);
 
   const uid = Math.random().toString(36).slice(2, 8);
   const BODY =
@@ -814,9 +785,10 @@
     stroke: #a8265a;
     stroke-width: 2.6;
   }
-  /* Melting goes in tiny bits, second by second, so only coming back needs a soft change. */
+  /* How far he has melted changes once a second: this makes one flow out of it. */
   .melt {
     transform-origin: 120px 212px;
+    transition: transform 1s linear;
   }
   .melt.solid {
     transition: transform 0.25s ease-in-out;
@@ -826,6 +798,7 @@
     stroke: var(--glorp-outline);
     stroke-width: 4;
     transform-origin: 120px 212px;
+    transition: transform 1s linear;
   }
   .puddle.spreading {
     transition: transform 1s ease-in-out;

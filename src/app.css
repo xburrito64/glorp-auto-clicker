@@ -101,3 +101,10 @@ input[type="range"]:active::-webkit-slider-thumb {
 ::view-transition-new(root) {
   animation-duration: 0.6s;
 }
+
+/* Another window hides all of him: hold still until he can be seen again. */
+.unseen *,
+.unseen *::before,
+.unseen *::after {
+  animation-play-state: paused !important;
+}

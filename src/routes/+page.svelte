@@ -14,7 +14,6 @@
   import { L, lineText, withExtras } from "$lib/themes/glorp/lines";
   import { Brain, lineDuration } from "$lib/brain";
   import { fmtClock, fmtCps } from "$lib/format";
-  import { pacer } from "$lib/pacer";
   import { keep, openKept, recall } from "$lib/keep";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Gust, { GUST_COVERED_MS, GUST_MS } from "$lib/components/Gust.svelte";
@@ -31,13 +30,6 @@
   const IDLE_MIN = 14_000;
   const IDLE_MAX = 30_000;
   const CLICK_LINE_EVERY = 3_200;
-  /** Redraws per second: enough to look smooth while you're with him, fewer when you're not. */
-  const PACE_HERE = { calm: 20, lively: 30, quick: 60 };
-  const PACE_LEFT_ALONE = { calm: 15, lively: 30, quick: 60 };
-  const PACE_ELSEWHERE = { calm: 12, lively: 24, quick: 30 };
-  const PACE_CLICKING = PACE_ELSEWHERE;
-  const PACE_ASLEEP = { calm: 8, lively: 20, quick: 30 };
-  const LEFT_ALONE_AFTER_MS = 6_000;
   const MILESTONES = [100, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 10_000_000];
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
@@ -48,7 +40,6 @@
   let pulse = $state(0);
   let picking = $state(false);
   let hovering = $state(false);
-  let focused = $state(document.hasFocus());
   let tab = $state<"speed" | "mouse" | "stats" | "glorp">("speed");
   let lifetime = $state<LifetimeStats>({ ...EMPTY_STATS });
   let avgCps = $state(0);
@@ -244,14 +235,6 @@
   let now = $state(Date.now());
   const sleepy = $derived(!running && countdown === 0 && now - lastActivity > SLEEP_AFTER_MS);
 
-  const pace = $derived.by(() => {
-    if (running) return PACE_CLICKING;
-    if (sleepy) return PACE_ASLEEP;
-    if (!focused && !hovering) return PACE_ELSEWHERE;
-    return now - lastActivity > LEFT_ALONE_AFTER_MS ? PACE_LEFT_ALONE : PACE_HERE;
-  });
-  $effect(() => pacer.setPace(pace));
-
   const mood = $derived.by<Mood>(() => {
     if (countdown > 0) return "countdown";
     if (running) return "clicking";
@@ -414,8 +397,9 @@
   }
 
   onMount(() => {
-    pacer.start();
     const unlisten: Promise<() => void>[] = [];
+
+    unlisten.push(on("covered", (covered) => void document.documentElement.classList.toggle("unseen", covered)));
 
     unlisten.push(
       on("clicker-state", ({ running: r, reason }) => {
@@ -593,10 +577,6 @@
     document.addEventListener("contextmenu", noMenu);
     const enter = () => (hovering = true);
     const leave = () => (hovering = false);
-    const focus = () => (focused = true);
-    const blur = () => (focused = false);
-    window.addEventListener("focus", focus);
-    window.addEventListener("blur", blur);
     document.documentElement.addEventListener("mouseenter", enter);
     document.documentElement.addEventListener("mouseleave", leave);
 
@@ -605,9 +585,6 @@
       clearInterval(tick);
       clearInterval(clockTimer);
       cancelCountdown();
-      pacer.stop();
-      window.removeEventListener("focus", focus);
-      window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pointermove", stirred);
       window.removeEventListener("keydown", wake);

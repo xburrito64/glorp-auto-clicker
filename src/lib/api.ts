@@ -20,6 +20,8 @@ type Events = {
   "clicker-stats": ClickerStats;
   "pick-result": { x: number; y: number } | null;
   "stats-updated": LifetimeStats;
+  /** Another window lies over all of him. */
+  covered: boolean;
 };
 
 export function on<K extends keyof Events>(event: K, cb: (payload: Events[K]) => void): Promise<UnlistenFn> {

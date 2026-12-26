@@ -27,7 +27,7 @@ const WM_MOUSELEAVE: u32 = 0x02a3;
 const SUBCLASS_ID: usize = 0x61;
 /// The pause after each movement: relaxed while the mouse just wanders around, short while a button
 /// is held (dragging a slider should feel direct).
-const WANDER: Duration = Duration::from_millis(35);
+const WANDER: Duration = Duration::from_millis(16);
 const DRAG: Duration = Duration::from_millis(8);
 /// Mouse button flags in a mouse message's wparam (left, right, middle, X1, X2).
 const BUTTONS: usize = 0x73;

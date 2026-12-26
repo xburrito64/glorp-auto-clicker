@@ -1,4 +1,5 @@
 mod clicker;
+mod covered;
 mod input;
 mod settings;
 mod stats;
@@ -32,6 +33,8 @@ const AUTOSTART_FLAG: &str = "--minimized";
 const NAP_BEFORE_LEAVING: Duration = Duration::from_secs(60);
 /// How often the open window clears out what it no longer needs.
 const TIDY_EVERY: Duration = Duration::from_secs(30);
+/// How often to check whether another window hides him; also how soon he moves again once it's gone.
+const PEEK_EVERY: Duration = Duration::from_millis(100);
 const TRAY_IDLE: &[u8] = include_bytes!("../icons/tray-idle.png");
 const TRAY_ACTIVE: &[u8] = include_bytes!("../icons/tray-active.png");
 
@@ -157,6 +160,7 @@ fn create_window(app: &AppHandle) {
             let handle = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
             state.window_handle.store(handle, Ordering::Relaxed);
             watch_window(&app, window);
+            watch_cover(&app, handle);
         }
         state.creating.store(false, Ordering::Relaxed);
         // Safety net in case the UI never reports ready.
@@ -186,6 +190,24 @@ fn watch_window(app: &AppHandle, window: &WebviewWindow) {
         WindowEvent::Resized(_) => sync_ui_awake(&h),
         WindowEvent::Destroyed => h.state::<AppState>().window_handle.store(0, Ordering::Relaxed),
         _ => {}
+    });
+}
+
+/// Tells the page when another window hides him completely, and when he can be seen again.
+fn watch_cover(app: &AppHandle, handle: isize) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let mut covered = false;
+        while handle != 0 && state.window_handle.load(Ordering::Relaxed) == handle {
+            let awake = state.ui_awake.load(Ordering::Relaxed) && state.shown_once.load(Ordering::Relaxed);
+            let now = awake && covered::is_covered(handle);
+            if now != covered {
+                covered = now;
+                let _ = app.emit("covered", covered);
+            }
+            thread::sleep(if awake { PEEK_EVERY } else { PEEK_EVERY * 5 });
+        }
     });
 }
 

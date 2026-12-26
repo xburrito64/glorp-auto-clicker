@@ -1,6 +1,6 @@
 [package]
 name = "glorp-clicker"
-version = "0.3.1"
+version = "0.3.2"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
@@ -25,7 +25,7 @@ tauri-plugin-global-shortcut = "2.4.0"
 tauri-plugin-single-instance = "2.5.0"
 tauri-plugin-autostart = "2.6.0"
 fastrand = "2.5.0"
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_Media", "Win32_System_Threading"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_Media", "Win32_System_Threading"] }
 webview2-com = "0.39"
 windows-core = "0.62"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }

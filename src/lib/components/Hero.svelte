@@ -13,7 +13,7 @@
   import WinterScene from "$lib/scenes/WinterScene.svelte";
   import Festive from "$lib/scenes/Festive.svelte";
   import type { Mood } from "$lib/types";
-  import { pacer } from "$lib/pacer";
+  import { Gaze } from "$lib/gaze";
   import { keep, recall } from "$lib/keep";
 
   let {
@@ -130,8 +130,8 @@
   }
 
   let stage: HTMLDivElement;
-  /** Where he should look. Not state on purpose: the mascot picks it up at its own pace. */
-  const look = { x: 0, y: 0 };
+  /** Where he looks. */
+  const look = new Gaze();
   let rings = $state<{ id: number; x: number }[]>([]);
   let ringId = 0;
 
@@ -146,15 +146,10 @@
 
   // The window can't be resized, so where he stands only needs measuring once.
   let box: DOMRect | undefined;
-  function lookAt(x: number, y: number) {
-    look.x = x;
-    look.y = y;
-    pacer.nudge();
-  }
   function track(e: MouseEvent) {
     box ??= stage?.getBoundingClientRect();
     if (!box) return;
-    lookAt((e.clientX - (box.left + box.width / 2)) / (box.width * 0.9), (e.clientY - (box.top + box.height * 0.55)) / (box.height * 1.2));
+    look.aim((e.clientX - (box.left + box.width / 2)) / (box.width * 0.9), (e.clientY - (box.top + box.height * 0.55)) / (box.height * 1.2));
   }
 
   // ---- snow and leaves settle on him while he sits still. In summer he slowly melts instead.
@@ -229,8 +224,13 @@
   });
   $effect(() => {
     if (!turbo || !snowing) return;
-    const timer = setInterval(() => (pile = Math.max(0, pile - 0.04)), 100);
-    return () => clearInterval(timer);
+    let last = performance.now();
+    let frame = requestAnimationFrame(function melt(now) {
+      pile = Math.max(0, pile - Math.max(0, now - last) * 0.0004);
+      last = now;
+      if (pile > 0) frame = requestAnimationFrame(melt);
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   const outfit = $derived<Outfit>({
@@ -326,16 +326,14 @@
 </script>
 
 <svelte:window onmousemove={track} />
-<svelte:document onmouseleave={() => lookAt(0, 0)} />
+<svelte:document onmouseleave={() => look.aim(0, 0)} />
 
 <div class="hero" class:beaming={doing === "beam"} class:flipped={doing === "flip"}>
   <div class="world">
   {#if isDark(theme, phase)}
-    <!-- they twinkle in three groups -->
-    {#each [2.4, 3.1, 2.8] as secs, n (n)}
-      <div class="stars" style="animation-duration:{secs}s; animation-delay:{n * -0.9}s">
-        {#each stars.filter((_, i) => i % 3 === n) as s (s.l)}<span class="star" style="left:{s.l}%; top:{s.t}%"></span>{/each}
-      </div>
+    <!-- They twinkle in three groups, but each on its own small layer: one the size of the sky costs far more to draw. -->
+    {#each stars as s, i (s.l)}
+      <span class="star" style="left:{s.l}%; top:{s.t}%; animation-duration:{[2.4, 3.1, 2.8][i % 3]}s; animation-delay:{(i % 3) * -0.9}s"></span>
     {/each}
   {/if}
   {#if snowing}
@@ -524,14 +522,10 @@
     opacity: 0.55;
     animation: float linear infinite;
   }
-  .stars {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    animation: twinkle ease-in-out infinite;
-  }
   .star {
     position: absolute;
+    pointer-events: none;
+    animation: twinkle ease-in-out infinite;
     width: 3px;
     height: 3px;
     border-radius: 50%;
