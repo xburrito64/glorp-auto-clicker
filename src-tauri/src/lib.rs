@@ -591,6 +591,8 @@ pub fn run() {
             hide_window,
             quit_app,
         ])
+        // Raw mouse and keyboard events, up to 1000 a second: nothing here needs them.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .build(tauri::generate_context!())
         .expect("error while starting Glorp Clicker")
         .run(|_app, event| {

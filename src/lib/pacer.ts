@@ -10,9 +10,9 @@
 
 /** Steps per second for each kind of movement. */
 export interface Pace {
-  /** Slow drifting and breathing, and eyes following the mouse. */
+  /** Slow drifting and breathing, eyes following the mouse, and a button lighting up. */
   calm: number;
-  /** Loops that go round within a second, and small fades like a button lighting up. */
+  /** Loops that go round within a second. */
   lively: number;
   /** Short one-off reactions. */
   quick: number;
@@ -167,7 +167,7 @@ class Pacer {
         anim,
         el,
         at,
-        kind: endless ? (round < LIVELY_MS ? "lively" : "calm") : anim instanceof CSSTransition && round < FADE_MS ? "lively" : "quick",
+        kind: endless ? (round < LIVELY_MS ? "lively" : "calm") : anim instanceof CSSTransition && round < FADE_MS ? "calm" : "quick",
         delay,
         round,
         end: endless ? Infinity : delay + round * iterations,

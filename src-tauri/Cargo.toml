@@ -38,3 +38,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# wry with one addition: the mouse goes through us, not straight to the browser (src/webview2/visual.rs).
+[patch.crates-io]
+wry = { path = "vendor/wry" }

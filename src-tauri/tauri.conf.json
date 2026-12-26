@@ -24,6 +24,7 @@
         "shadow": true,
         "center": true,
         "visible": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu",
         "backgroundColor": "#f4fbe9"
       }
     ],

@@ -33,9 +33,11 @@
   const CLICK_LINE_EVERY = 3_200;
   /** Redraws per second: enough to look smooth while you're with him, fewer when you're not. */
   const PACE_HERE = { calm: 20, lively: 30, quick: 60 };
-  const PACE_ELSEWHERE = { calm: 15, lively: 30, quick: 30 };
+  const PACE_LEFT_ALONE = { calm: 15, lively: 30, quick: 60 };
+  const PACE_ELSEWHERE = { calm: 12, lively: 30, quick: 30 };
   const PACE_CLICKING = PACE_ELSEWHERE;
-  const PACE_ASLEEP = { calm: 10, lively: 20, quick: 30 };
+  const PACE_ASLEEP = { calm: 8, lively: 20, quick: 30 };
+  const LEFT_ALONE_AFTER_MS = 6_000;
   const MILESTONES = [100, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 10_000_000];
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
@@ -242,7 +244,13 @@
   let now = $state(Date.now());
   const sleepy = $derived(!running && countdown === 0 && now - lastActivity > SLEEP_AFTER_MS);
 
-  $effect(() => pacer.setPace(running ? PACE_CLICKING : sleepy ? PACE_ASLEEP : focused || hovering ? PACE_HERE : PACE_ELSEWHERE));
+  const pace = $derived.by(() => {
+    if (running) return PACE_CLICKING;
+    if (sleepy) return PACE_ASLEEP;
+    if (!focused && !hovering) return PACE_ELSEWHERE;
+    return now - lastActivity > LEFT_ALONE_AFTER_MS ? PACE_LEFT_ALONE : PACE_HERE;
+  });
+  $effect(() => pacer.setPace(pace));
 
   const mood = $derived.by<Mood>(() => {
     if (countdown > 0) return "countdown";
