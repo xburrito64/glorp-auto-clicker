@@ -88,6 +88,8 @@ class Pacer {
   private frame = 0;
   private started = false;
   private looking = false;
+  /** Time since each kind last moved: slow ones sit out some of the steps the quick ones need. */
+  private waited: Pace = { calm: 0, lively: 0, quick: 0 };
 
   start() {
     if (this.started) return;
@@ -246,14 +248,23 @@ class Pacer {
     const dt = Math.min(now - this.last, 200);
     this.last = now;
 
+    // Half a step early is closer than half a step late.
+    const turn = { calm: false, lively: false, quick: true };
+    for (const kind of ["calm", "lively"] as const) {
+      this.waited[kind] += dt;
+      if (this.waited[kind] < 1000 / this.pace[kind] - dt / 2) continue;
+      turn[kind] = true;
+    }
+
     for (const h of this.held.values()) {
       if (!h.el.isConnected) {
         this.held.delete(h.anim);
         continue;
       }
       if (h.el.dataset.still !== undefined) continue;
+      if (!turn[h.kind]) continue;
       const before = h.at;
-      h.at += dt;
+      h.at += h.kind === "quick" ? dt : this.waited[h.kind];
       if (h.at >= h.end) {
         this.release(h);
         h.anim.finish();
@@ -262,9 +273,12 @@ class Pacer {
       }
     }
 
-    let moving = false;
-    for (const mover of this.movers) moving = mover(dt) || moving;
-    this.moving = moving;
+    if (turn.calm) {
+      let moving = false;
+      for (const mover of this.movers) moving = mover(this.waited.calm) || moving;
+      this.moving = moving;
+    }
+    for (const kind of ["calm", "lively"] as const) if (turn[kind]) this.waited[kind] = 0;
     this.plan();
   };
 }

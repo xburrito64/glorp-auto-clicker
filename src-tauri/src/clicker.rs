@@ -24,8 +24,10 @@ use crate::{
 
 /// How often live stats are pushed to the UI.
 const STATS_EVERY: Duration = Duration::from_millis(150);
-/// Below this much remaining wait we busy-wait instead of sleeping, for accuracy.
-const SPIN_WINDOW: Duration = Duration::from_micros(700);
+/// For accuracy, the last bit of every wait is spent wide awake instead of sleeping. Being awake
+/// costs CPU, so it's only as long as this PC tends to oversleep, within these limits.
+const SPIN_LONGEST: Duration = Duration::from_micros(700);
+const SPIN_SHORTEST: Duration = Duration::from_micros(80);
 /// Longest single nap, so a stop request is noticed within a few milliseconds.
 const MAX_NAP: Duration = Duration::from_millis(8);
 /// While catching up after a late click, gaps may shrink to this fraction of normal, no further.
@@ -152,6 +154,10 @@ pub fn pace(cfg: &PaceConfig, active: &AtomicBool, mut tick: impl FnMut(u64)) ->
     }
 }
 
+fn spin_window(sleeper: &input::PreciseSleeper) -> Duration {
+    sleeper.usual_oversleep().clamp(SPIN_SHORTEST, SPIN_LONGEST)
+}
+
 fn wait_until(deadline: Instant, active: &AtomicBool, sleeper: &input::PreciseSleeper) {
 
     loop {
@@ -163,8 +169,9 @@ fn wait_until(deadline: Instant, active: &AtomicBool, sleeper: &input::PreciseSl
             return;
         }
         let left = deadline - now;
-        if left > SPIN_WINDOW {
-            sleeper.sleep((left - SPIN_WINDOW).min(MAX_NAP));
+        let spin = spin_window(sleeper);
+        if left > spin {
+            sleeper.sleep((left - spin).min(MAX_NAP));
         } else {
             std::hint::spin_loop();
             thread::yield_now();
@@ -445,6 +452,25 @@ mod tests {
         let report = pace(&c, &active, |_| {});
         println!("100 cps ±30% for 3s -> {} ticks", report.ticks);
         assert!((290..=310).contains(&report.ticks), "got {} ticks", report.ticks);
+    }
+
+    /// Clicks come when they should, although the wait before them is mostly spent asleep.
+    #[test]
+    fn clicks_come_on_time() {
+        let _t = input::HighResTimer::new();
+        input::boost_current_thread();
+        let active = AtomicBool::new(true);
+        let mut c = cfg(0.010);
+        c.max_secs = Some(3.0);
+        let start = Instant::now();
+        let mut late = Vec::new();
+        pace(&c, &active, |i| late.push(start.elapsed().as_secs_f64() * 1e3 - i as f64 * 10.0));
+        let first = late[0];
+        let mut late: Vec<f64> = late.iter().map(|l| (l - first).abs()).collect();
+        late.sort_by(f64::total_cmp);
+        let at = |p: f64| late[((late.len() - 1) as f64 * p) as usize];
+        println!("late by: usually {:.3} ms, 95% under {:.3}, 99% under {:.3}, worst {:.3}", at(0.5), at(0.95), at(0.99), at(1.0));
+        assert!(at(0.5) < 0.5, "clicks are usually {} ms off", at(0.5));
     }
 
     #[test]

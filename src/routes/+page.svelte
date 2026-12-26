@@ -34,7 +34,7 @@
   /** Redraws per second: enough to look smooth while you're with him, fewer when you're not. */
   const PACE_HERE = { calm: 20, lively: 30, quick: 60 };
   const PACE_LEFT_ALONE = { calm: 15, lively: 30, quick: 60 };
-  const PACE_ELSEWHERE = { calm: 12, lively: 30, quick: 30 };
+  const PACE_ELSEWHERE = { calm: 12, lively: 24, quick: 30 };
   const PACE_CLICKING = PACE_ELSEWHERE;
   const PACE_ASLEEP = { calm: 8, lively: 20, quick: 30 };
   const LEFT_ALONE_AFTER_MS = 6_000;

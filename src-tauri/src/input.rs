@@ -215,6 +215,7 @@ pub struct PreciseSleeper {
     pub naps: Cell<u64>,
     pub oversleep_total: Cell<Duration>,
     pub oversleep_max: Cell<Duration>,
+    usual: Cell<Duration>,
 }
 
 impl PreciseSleeper {
@@ -232,6 +233,7 @@ impl PreciseSleeper {
             naps: Cell::new(0),
             oversleep_total: Cell::new(Duration::ZERO),
             oversleep_max: Cell::new(Duration::ZERO),
+            usual: Cell::new(Duration::from_micros(700)),
         }
     }
 
@@ -242,6 +244,14 @@ impl PreciseSleeper {
         self.naps.set(self.naps.get() + 1);
         self.oversleep_total.set(self.oversleep_total.get() + over);
         self.oversleep_max.set(self.oversleep_max.get().max(over));
+        // Longer at once, shorter bit by bit: so nearly every wake-up is still in time.
+        let usual = self.usual.get();
+        self.usual.set(if over > usual { over.min(usual * 2) } else { usual - (usual - over) / 32 });
+    }
+
+    /// How long after the asked time we wake up, on this PC, lately.
+    pub fn usual_oversleep(&self) -> Duration {
+        self.usual.get()
     }
 
     fn sleep_inner(&self, d: Duration) {
