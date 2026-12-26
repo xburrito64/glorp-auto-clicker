@@ -30,6 +30,8 @@ const AUTOSTART_FLAG: &str = "--minimized";
 /// How long the window stays ready for a quick return after it's closed to the tray. After that
 /// the whole webview goes, and only the clicker itself (a few MB) stays.
 const NAP_BEFORE_LEAVING: Duration = Duration::from_secs(60);
+/// How often the open window clears out what it no longer needs.
+const TIDY_EVERY: Duration = Duration::from_secs(30);
 const TRAY_IDLE: &[u8] = include_bytes!("../icons/tray-idle.png");
 const TRAY_ACTIVE: &[u8] = include_bytes!("../icons/tray-active.png");
 
@@ -162,6 +164,13 @@ fn create_window(app: &AppHandle) {
         if made.is_ok() {
             frontend_ready(app.clone());
         }
+        let handle = state.window_handle.load(Ordering::Relaxed);
+        thread::sleep(Duration::from_secs(2));
+        // For as long as this window lives.
+        while handle != 0 && state.window_handle.load(Ordering::Relaxed) == handle {
+            tidy_up(&app);
+            thread::sleep(TIDY_EVERY);
+        }
     });
 }
 
@@ -199,6 +208,11 @@ fn plan_leaving(app: &AppHandle) {
             }
             state.ui_awake.store(false, Ordering::Relaxed);
             let _ = w.destroy();
+            // Opened again in that very moment? Then he gets a new window.
+            thread::sleep(Duration::from_millis(500));
+            if state.comings_and_goings.load(Ordering::Relaxed) != plan && app.get_webview_window("main").is_none() {
+                create_window(&app);
+            }
         }
     });
 }
@@ -215,6 +229,17 @@ fn set_frugal(window: &WebviewWindow, frugal: bool) {
             let _ = view.SetMemoryUsageTargetLevel(level);
         }
     });
+}
+
+/// Has the webview throw away what it no longer needs. Starting up leaves about 30 MB of that behind,
+/// and by itself it would only clean up when the whole PC runs low.
+fn tidy_up(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main").filter(|_| is_ui_awake(app)) {
+        set_frugal(&w, true);
+        thread::sleep(Duration::from_secs(1));
+        // Closed in the meantime? Then it stays that way.
+        set_frugal(&w, !is_ui_awake(app));
+    }
 }
 
 /// Puts the webview to sleep or wakes it.
