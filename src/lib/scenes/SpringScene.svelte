@@ -1,6 +1,7 @@
 <!-- Glorp's spring: blossom trees, a garden you plant yourself, a shower now and then. -->
 <script lang="ts">
   import { fade, fly } from "svelte/transition";
+  import { keep, recall } from "$lib/keep";
   import { gardenLines } from "$lib/seasons/spring";
   import Falling from "./Falling.svelte";
   import Flower from "./Flower.svelte";
@@ -21,7 +22,8 @@
 
   /** The garden: every click plants the next flower. */
   const SPOTS = [[22, 180, "#ff8fc0"], [52, 186, "#ffd34f"], [84, 180, "#9fb4ff"], [36, 168, "#ff9d6b"], [104, 188, "#ff8fc0"], [70, 170, "#d59bff"]] as const;
-  let planted = $state(0);
+  let planted = $state(recall("garden", 0));
+  $effect(() => keep("garden", planted));
   function plant() {
     planted = Math.min(SPOTS.length, planted + 1);
     say(gardenLines[planted === SPOTS.length ? 3 : planted === 4 ? 2 : planted === 1 ? 0 : 1]);

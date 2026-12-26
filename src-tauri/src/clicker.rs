@@ -8,7 +8,7 @@
 use serde::Serialize;
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicIsize, Ordering},
         Arc, Mutex,
     },
     thread,
@@ -32,7 +32,7 @@ const MAX_NAP: Duration = Duration::from_millis(8);
 /// That keeps the correction smooth instead of firing a burst of back-to-back clicks.
 const MIN_GAP_FRACTION: f64 = 0.5;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveStats {
     pub clicks: u64,
@@ -189,8 +189,9 @@ impl Clicker {
     }
 
     /// Starts a run with a snapshot of `settings`. Returns false if already running.
-    /// `own_window` is our main window handle; clicks that would land on it are skipped.
-    pub fn start(&self, app: AppHandle, settings: Settings, own_window: isize) -> bool {
+    /// `own_window` is our main window handle (0 while there's no window); clicks that would land
+    /// on it are skipped.
+    pub fn start(&self, app: AppHandle, settings: Settings, own_window: Arc<AtomicIsize>) -> bool {
         let mut current = self.current.lock().unwrap();
         if current.is_some() {
             return false;
@@ -201,7 +202,7 @@ impl Clicker {
         thread::Builder::new()
             .name("glorp-clicker".into())
             .spawn(move || {
-                let completed = run(&app, &settings, own_window, &run_active);
+                let completed = run(&app, &settings, &own_window, &run_active);
                 // Only report "done" if nobody stopped us in the meantime.
                 if completed {
                     let mut current = slot.lock().unwrap();
@@ -233,7 +234,7 @@ impl Clicker {
 }
 
 /// Runs one clicking session. Returns true if it ended by itself (goal reached).
-fn run(app: &AppHandle, s: &Settings, own_window: isize, active: &AtomicBool) -> bool {
+fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicBool) -> bool {
     let timer = input::HighResTimer::new();
     input::boost_current_thread();
     let cpu_before = input::process_cpu_time();
@@ -256,15 +257,14 @@ fn run(app: &AppHandle, s: &Settings, own_window: isize, active: &AtomicBool) ->
         } else {
             0.0
         };
-        let _ = app.emit(
-            "clicker-stats",
-            LiveStats {
-                clicks,
-                cps,
-                avg_cps,
-                elapsed_secs: elapsed,
-            },
-        );
+        let live = LiveStats {
+            clicks,
+            cps,
+            avg_cps,
+            elapsed_secs: elapsed,
+        };
+        crate::remember_run(app, &live);
+        let _ = app.emit("clicker-stats", live);
     };
 
     // Diagnostics: time spent in each step of a tick (move, check, click, ui update).
@@ -276,7 +276,7 @@ fn run(app: &AppHandle, s: &Settings, own_window: isize, active: &AtomicBool) ->
         }
         let t1 = Instant::now();
         // Safety: never click on Glorp's own window (e.g. the Start/Stop button).
-        let blocked = input::cursor_over_own_window(own_window);
+        let blocked = input::cursor_over_own_window(own_window.load(Ordering::Relaxed));
         let t2 = Instant::now();
         if !blocked {
             input::click(s.button, s.click_kind);

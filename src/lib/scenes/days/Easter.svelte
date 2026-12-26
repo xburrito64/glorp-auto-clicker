@@ -1,5 +1,6 @@
 <!-- Five eggs, not very well hidden, and a basket to put them in. -->
 <script lang="ts">
+  import { keep, recall } from "$lib/keep";
   import { eggLines } from "$lib/seasons/days";
   import Burst from "../Burst.svelte";
   import Toy from "../Toy.svelte";
@@ -14,9 +15,12 @@
     { x: 226, y: 172, turn: 80, a: "#8fe6a0", b: "#ff9d6b" },
   ];
   const FLIGHT_MS = 700;
-  let found = $state<number[]>([]);
-  let landed = $state<number[]>([]);
+  let found = $state<number[]>(recall("eggs", []));
+  let landed = $state<number[]>(recall("eggs", []));
+  $effect(() => keep("eggs", $state.snapshot(found)));
+  let justNow = $state(false);
   function find(i: number) {
+    justNow = true;
     found.push(i);
     say(eggLines[found.length - 1]);
     setTimeout(() => landed.push(i), FLIGHT_MS);
@@ -45,7 +49,7 @@
     <path d="M4 34 H60 L54 56 Q32 61 10 56 Z" fill="#dba665" stroke="#8b5c2c" stroke-width="2.6" stroke-linejoin="round" /><path d="M7 41 H57 M9 48 H55 M18 35 L21 57 M32 35 V58 M46 35 L43 57" stroke="#b27c41" stroke-width="2.4" /><path d="M2 35 q5 -7 10 0 q5 -8 10 0 q5 -7 10 0 q5 -8 10 0 q5 -7 10 0 q5 -6 9 0" fill="#7ed069" stroke="#3f9a4a" stroke-width="1.6" />
   </svg>
 </div>
-{#if landed.length === 5}<Burst x={332} y={158} count={18} /><Burst x={332} y={158} shape="star" count={7} />{/if}
+{#if justNow && landed.length === 5}<Burst x={332} y={158} count={18} /><Burst x={332} y={158} shape="star" count={7} />{/if}
 
 <style>
   .basket { position: absolute; right: 12px; bottom: 5px; width: 58px; height: 54px; pointer-events: none; z-index: 1; }

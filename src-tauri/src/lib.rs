@@ -6,27 +6,30 @@ mod stats;
 use serde::Serialize;
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering},
         Arc, Mutex,
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-use clicker::Clicker;
+use clicker::{Clicker, LiveStats};
 use settings::Settings;
 use stats::{LifetimeStats, Session};
 
 const TRAY_ID: &str = "glorp-tray";
 const AUTOSTART_FLAG: &str = "--minimized";
+/// How long the window stays ready for a quick return after it's closed to the tray. After that
+/// the whole webview goes, and only the clicker itself (a few MB) stays.
+const NAP_BEFORE_LEAVING: Duration = Duration::from_secs(60);
 const TRAY_IDLE: &[u8] = include_bytes!("../icons/tray-idle.png");
 const TRAY_ACTIVE: &[u8] = include_bytes!("../icons/tray-active.png");
 
@@ -38,12 +41,21 @@ struct AppState {
     picking: Arc<AtomicBool>,
     /// Set while the UI is recording a new hotkey.
     hotkey_suspended: AtomicBool,
-    launched_minimized: bool,
+    /// The page has drawn itself once, so the window can be shown without a flash.
     shown_once: AtomicBool,
     /// False while nobody can see the window; the webview draws nothing then.
     ui_awake: AtomicBool,
     /// Set while the window is being brought up; its in-between states must not send it to sleep.
     showing: AtomicBool,
+    /// The window is being made right now.
+    creating: AtomicBool,
+    /// Its handle, 0 while there is no window.
+    window_handle: Arc<AtomicIsize>,
+    /// Goes up whenever the window is shown or hidden, so an old plan to let it go is dropped.
+    comings_and_goings: AtomicU64,
+    /// Tells the page whether it's still the same Glorp it remembers things from.
+    life: String,
+    last_run: Mutex<LiveStats>,
     tray_toggle: Mutex<Option<MenuItem<Wry>>>,
 }
 
@@ -116,11 +128,93 @@ fn pretty_hotkey(hotkey: &str) -> String {
         .join("+")
 }
 
-fn main_window_handle(app: &AppHandle) -> isize {
-    app.get_webview_window("main")
-        .and_then(|w| w.hwnd().ok())
-        .map(|h| h.0 as isize)
-        .unwrap_or(0)
+pub(crate) fn remember_run(app: &AppHandle, live: &LiveStats) {
+    *app.state::<AppState>().last_run.lock().unwrap() = live.clone();
+}
+
+/// Makes the window. It shows itself once its page has rendered (see `frontend_ready`).
+fn create_window(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.creating.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    state.shown_once.store(false, Ordering::Relaxed);
+    state.ui_awake.store(true, Ordering::Relaxed);
+    let app = app.clone();
+    // Not on the main thread: that one has to keep running for the webview to come up.
+    thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let made = app
+            .config()
+            .app
+            .windows
+            .first()
+            .ok_or(tauri::Error::WindowNotFound)
+            .and_then(|config| WebviewWindowBuilder::from_config(&app, config)?.build());
+        if let Ok(window) = &made {
+            let handle = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+            state.window_handle.store(handle, Ordering::Relaxed);
+            watch_window(&app, window);
+        }
+        state.creating.store(false, Ordering::Relaxed);
+        // Safety net in case the UI never reports ready.
+        thread::sleep(Duration::from_secs(4));
+        if made.is_ok() {
+            frontend_ready(app.clone());
+        }
+    });
+}
+
+fn watch_window(app: &AppHandle, window: &WebviewWindow) {
+    let h = app.clone();
+    window.on_window_event(move |event| match event {
+        // Closing the window only hides it; Glorp keeps living in the tray.
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            hide_main(&h);
+        }
+        // Windows reports minimizing and restoring as a resize.
+        WindowEvent::Resized(_) => sync_ui_awake(&h),
+        WindowEvent::Destroyed => h.state::<AppState>().window_handle.store(0, Ordering::Relaxed),
+        _ => {}
+    });
+}
+
+/// Lets the webview go if the window is still closed after a while. That's most of Glorp's memory;
+/// clicking, hotkey and tray don't need it. The page keeps what it wants to know next time.
+fn plan_leaving(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let plan = state.comings_and_goings.fetch_add(1, Ordering::Relaxed) + 1;
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(NAP_BEFORE_LEAVING);
+        let state = app.state::<AppState>();
+        if state.comings_and_goings.load(Ordering::Relaxed) != plan || state.picking.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Some(w) = app.get_webview_window("main") {
+            // Closed while a new hotkey was being recorded: nobody's left to finish that.
+            if state.hotkey_suspended.load(Ordering::Relaxed) {
+                let _ = suspend_hotkey(app.clone(), false);
+            }
+            state.ui_awake.store(false, Ordering::Relaxed);
+            let _ = w.destroy();
+        }
+    });
+}
+
+/// Asks the webview to keep as little in memory as it can (while nobody's looking), or not.
+fn set_frugal(window: &WebviewWindow, frugal: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows_core::Interface;
+    let _ = window.with_webview(move |webview| unsafe {
+        let level = if frugal { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        if let Ok(view) = webview.controller().CoreWebView2().and_then(|v| v.cast::<ICoreWebView2_19>()) {
+            let _ = view.SetMemoryUsageTargetLevel(level);
+        }
+    });
 }
 
 /// Puts the webview to sleep or wakes it.
@@ -137,6 +231,7 @@ fn set_ui_awake(app: &AppHandle, awake: bool) {
     }
     let webview: &tauri::Webview = w.as_ref();
     let _ = if awake { webview.show() } else { webview.hide() };
+    set_frugal(&w, !awake);
 }
 
 /// Matches the webview's sleep state to whether the window is actually on screen.
@@ -157,8 +252,14 @@ pub(crate) fn is_ui_awake(app: &AppHandle) -> bool {
 }
 
 fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let state = app.state::<AppState>();
+    let state = app.state::<AppState>();
+    state.comings_and_goings.fetch_add(1, Ordering::Relaxed);
+    let Some(w) = app.get_webview_window("main") else {
+        create_window(app);
+        return;
+    };
+    // Still loading: it comes up by itself in a moment.
+    if state.shown_once.load(Ordering::Relaxed) {
         state.showing.store(true, Ordering::Relaxed);
         // Wake first, so the window never appears with a stale or empty picture.
         set_ui_awake(app, true);
@@ -174,6 +275,7 @@ fn hide_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
         sync_ui_awake(app);
+        plan_leaving(app);
     }
 }
 
@@ -182,7 +284,7 @@ fn start(app: &AppHandle) -> bool {
     let settings = state.settings.lock().unwrap().clone();
     let started = state
         .clicker
-        .start(app.clone(), settings, main_window_handle(app));
+        .start(app.clone(), settings, Arc::clone(&state.window_handle));
     if started {
         notify_state(app, true, "started");
     }
@@ -260,9 +362,24 @@ fn stop_clicking(app: AppHandle) -> bool {
     stop(&app)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RunReport {
+    /// Different every time Glorp is started.
+    life: String,
+    running: bool,
+    /// The run that's going on, or else the last one.
+    last: LiveStats,
+}
+
+/// What a freshly opened page needs to know about the clicking so far.
 #[tauri::command]
-fn is_running(state: tauri::State<AppState>) -> bool {
-    state.clicker.is_running()
+fn get_run(state: tauri::State<AppState>) -> RunReport {
+    RunReport {
+        life: state.life.clone(),
+        running: state.clicker.is_running(),
+        last: state.last_run.lock().unwrap().clone(),
+    }
 }
 
 /// While the UI records a new hotkey, the current one must not fire.
@@ -330,13 +447,7 @@ fn record_poke(app: AppHandle) -> u64 {
 #[tauri::command]
 fn frontend_ready(app: AppHandle) {
     let state = app.state::<AppState>();
-    if state.shown_once.swap(true, Ordering::Relaxed) {
-        return;
-    }
-    let minimized = state.launched_minimized || state.settings.lock().unwrap().start_minimized;
-    if minimized {
-        sync_ui_awake(&app);
-    } else {
+    if !state.shown_once.swap(true, Ordering::Relaxed) {
         show_main(&app);
     }
 }
@@ -432,16 +543,24 @@ pub fn run() {
             let handle = app.handle().clone();
             let settings = settings::load(&handle);
             let hotkey = settings.hotkey.clone();
+            let in_tray = launched_minimized || settings.start_minimized;
             app.manage(AppState {
                 settings: Mutex::new(settings),
                 stats: Mutex::new(stats::load(&handle)),
                 clicker: Clicker::default(),
                 picking: Arc::new(AtomicBool::new(false)),
                 hotkey_suspended: AtomicBool::new(false),
-                launched_minimized,
                 shown_once: AtomicBool::new(false),
-                ui_awake: AtomicBool::new(true),
+                ui_awake: AtomicBool::new(false),
                 showing: AtomicBool::new(false),
+                creating: AtomicBool::new(false),
+                window_handle: Arc::new(AtomicIsize::new(0)),
+                comings_and_goings: AtomicU64::new(0),
+                life: SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis())
+                    .to_string(),
+                last_run: Mutex::new(LiveStats::default()),
                 tray_toggle: Mutex::new(None),
             });
 
@@ -451,26 +570,10 @@ pub fn run() {
             }
             build_tray(&handle)?;
 
-            // Closing the window only hides it; Glorp keeps living in the tray.
-            if let Some(window) = app.get_webview_window("main") {
-                let h = handle.clone();
-                window.on_window_event(move |event| match event {
-                    WindowEvent::CloseRequested { api, .. } => {
-                        api.prevent_close();
-                        hide_main(&h);
-                    }
-                    // Windows reports minimizing and restoring as a resize.
-                    WindowEvent::Resized(_) => sync_ui_awake(&h),
-                    _ => {}
-                });
+            // Started into the tray, he doesn't need a window at all until someone opens it.
+            if !in_tray {
+                create_window(&handle);
             }
-
-            // Safety net in case the UI never reports ready.
-            let h = handle.clone();
-            thread::spawn(move || {
-                thread::sleep(Duration::from_secs(4));
-                frontend_ready(h);
-            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -478,7 +581,7 @@ pub fn run() {
             update_settings,
             start_clicking,
             stop_clicking,
-            is_running,
+            get_run,
             suspend_hotkey,
             pick_location,
             frontend_ready,
@@ -488,6 +591,12 @@ pub fn run() {
             hide_window,
             quit_app,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Glorp Clicker");
+        .build(tauri::generate_context!())
+        .expect("error while starting Glorp Clicker")
+        .run(|_app, event| {
+            // Having no window is normal for him. Only Quit (which comes with a code) ends him.
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        });
 }

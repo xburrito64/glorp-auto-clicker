@@ -15,6 +15,7 @@
   import { Brain, lineDuration } from "$lib/brain";
   import { fmtClock, fmtCps } from "$lib/format";
   import { pacer } from "$lib/pacer";
+  import { keep, openKept, recall } from "$lib/keep";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Gust, { GUST_COVERED_MS, GUST_MS } from "$lib/components/Gust.svelte";
   import Hero from "$lib/components/Hero.svelte";
@@ -62,6 +63,12 @@
   let calendar = $state(today());
   /** A special day's outfit being tried on in the Glorp tab. */
   let tryingOn = $state<SpecialDay | null>(null);
+  $effect(() => {
+    if (!loaded) return;
+    keep("tab", tab);
+    keep("tryingOn", tryingOn?.id);
+    keep("pretend", $state.snapshot(pretend));
+  });
   /** First open in a new season: still in the old look, until the new season blows in. */
   let arriving = $state(false);
 
@@ -382,6 +389,22 @@
     setTimeout(() => api.pickLocation(), 700);
   }
 
+  function runBegins(at: number) {
+    running = true;
+    runStartedAt = at;
+    clock = Date.now();
+    runLine = null;
+    clearInterval(clockTimer);
+    clockTimer = setInterval(() => {
+      if (document.hidden) return;
+      clock = Date.now();
+      if (!runLine || clock - lastRunLineAt > CLICK_LINE_EVERY) {
+        lastRunLineAt = clock;
+        nextRunLine();
+      }
+    }, 250);
+  }
+
   onMount(() => {
     pacer.start();
     const unlisten: Promise<() => void>[] = [];
@@ -391,22 +414,12 @@
         running = r;
         clearInterval(clockTimer);
         if (r) {
+          runBegins(Date.now());
           cancelCountdown();
           flash = null;
           clicks = 0;
           avgCps = 0;
           cps = 0;
-          runStartedAt = Date.now();
-          clock = runStartedAt;
-          runLine = null;
-          clockTimer = setInterval(() => {
-            if (document.hidden) return;
-            clock = Date.now();
-            if (!runLine || clock - lastRunLineAt > CLICK_LINE_EVERY) {
-              lastRunLineAt = clock;
-              nextRunLine();
-            }
-          }, 250);
         } else {
           cps = 0;
           wake();
@@ -422,6 +435,7 @@
         if (s.clicks !== clicks) pulse += 1;
         clicks = s.clicks;
         cps = s.cps;
+        runStartedAt = Date.now() - s.elapsedSecs * 1000;
         if (s.avgCps > 0) avgCps = s.avgCps;
       }),
       on("stats-updated", (s) => {
@@ -449,8 +463,15 @@
       try {
         settings = await api.getSettings();
         lastSaved = { ...settings };
-        running = await api.isRunning();
+        const run = await api.getRun();
+        openKept(run.life);
         lifetime = await api.getStats();
+        clicks = run.running ? 0 : run.last.clicks;
+        avgCps = run.running ? 0 : run.last.avgCps;
+        if (run.running) runBegins(Date.now());
+        tab = recall("tab", tab);
+        tryingOn = SPECIAL_DAYS.find((d) => d.id === recall<string>("tryingOn", "")) ?? null;
+        pretend = recall("pretend", pretend);
       } catch {
         /* keep defaults */
       }
@@ -466,12 +487,25 @@
       // Let the first frame paint before showing the window.
       requestAnimationFrame(() => requestAnimationFrame(() => api.ready()));
       setTimeout(() => {
-        if (!document.hidden) greet();
+        if (document.hidden) return;
+        const before = recall<Left | null>("left", null);
+        if (!before) return greet();
+        // The page was let go while he was in the tray, so this is another time he's opened.
+        greeted = before.greeted;
+        missedParty = before.missedParty || (MILESTONES.filter((m) => before.total < m && lifetime.totalClicks >= m).pop() ?? 0);
+        comeBack(before);
+        welcomeSeason();
       }, 500);
     })();
 
     // Started in the tray, he saves his hello for when the window first opens.
     let greeted = false;
+    interface Left {
+      at: number;
+      total: number;
+      greeted: boolean;
+      missedParty: number;
+    }
     const greet = () => {
       greeted = true;
       react(brain.pick("greeting", lines.greeting(today().getHours())));
@@ -508,14 +542,24 @@
     };
     let tick = setInterval(heartbeat, 1000);
 
+    const comeBack = (left: Left) => {
+      if (running) return;
+      const away = lifetime.totalClicks - left.total;
+      if (missedParty) party(missedParty);
+      else if (away > 0) react(brain.pick("workedAway", lines.workedAway), { away });
+      else if (!greeted) greet();
+      else if (now - left.at > 20_000) react(brain.pick("welcomeBack", lines.welcomeBack));
+      greeted = true;
+      missedParty = 0;
+    };
+
     // Off screen (tray or minimized) he does nothing at all; back on screen he says hi again.
-    let hiddenAt = 0;
-    let totalAtHide = 0;
+    let left: Left = { at: 0, total: 0, greeted: false, missedParty: 0 };
     const visibility = () => {
       clearInterval(tick);
       if (document.hidden) {
-        hiddenAt = Date.now();
-        totalAtHide = lifetime.totalClicks;
+        left = { at: Date.now(), total: lifetime.totalClicks, greeted, missedParty };
+        keep("left", left);
         return;
       }
       tick = setInterval(heartbeat, 1000);
@@ -525,14 +569,7 @@
       if (settings.followSeasons && seasonThen !== seasonKey(today(), place.lat)) arriving = true;
       calendar = today();
       if (greeted && arriving) welcomeSeason();
-      if (running) return;
-      const away = lifetime.totalClicks - totalAtHide;
-      if (missedParty) party(missedParty);
-      else if (away > 0) react(brain.pick("workedAway", lines.workedAway), { away });
-      else if (!greeted) greet();
-      else if (now - hiddenAt > 20_000) react(brain.pick("welcomeBack", lines.welcomeBack));
-      greeted = true;
-      missedParty = 0;
+      comeBack(left);
     };
     document.addEventListener("visibilitychange", visibility);
 
@@ -584,6 +621,7 @@
 <div class="app" class:ready={loaded}>
   <TitleBar {running} />
 
+  {#if loaded}
   <Hero
     {theme}
     phase={look.phase}
@@ -668,6 +706,7 @@
       </div>
     {/key}
   </main>
+  {/if}
 </div>
 
 {#if gusting}<Gust season={wantedTheme.season ?? "winter"} />{/if}

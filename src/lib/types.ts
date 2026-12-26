@@ -111,6 +111,15 @@ export const EMPTY_STATS: LifetimeStats = {
   daily: {},
 };
 
+/** Mirrors `RunReport` in src-tauri/src/lib.rs. */
+export interface RunReport {
+  /** Different every time Glorp is started. */
+  life: string;
+  running: boolean;
+  /** The run that's going on, or else the last one. */
+  last: ClickerStats;
+}
+
 export interface ClickerState {
   running: boolean;
   reason: "started" | "stopped" | "done";

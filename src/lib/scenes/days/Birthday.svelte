@@ -1,5 +1,6 @@
 <!-- Glorp's birthday: balloons, and a cake with one candle for every year. -->
 <script lang="ts">
+  import { keep, recall } from "$lib/keep";
   import { ageIn, candleLines, relitLines } from "$lib/seasons/days";
   import Burst from "../Burst.svelte";
   import Toy from "../Toy.svelte";
@@ -8,8 +9,9 @@
 
   const age = $derived(ageIn(year));
   const candles = $derived(Array.from({ length: Math.min(age, 7) }, (_, i) => 32 + (i - (Math.min(age, 7) - 1) / 2) * 6));
-  let burning = $state(true);
-  let wishes = 0;
+  let burning = $state(recall("candles", true));
+  $effect(() => keep("candles", burning));
+  let wishes = $state(0);
   function blow() {
     burning = !burning;
     say(burning ? relitLines[0] : candleLines[wishes++ % candleLines.length]);
@@ -34,7 +36,7 @@
     {/each}
   </svg>
 </Toy>
-{#if !burning}<Burst x={331} y={150} count={18} />{/if}
+{#if wishes > 0 && !burning}<Burst x={331} y={150} count={18} />{/if}
 
 <style>
   .balloon { position: absolute; width: 30px; height: 78px; margin-left: -15px; transform-origin: 50% 100%; animation: sway 5s ease-in-out infinite; will-change: transform; pointer-events: none; }

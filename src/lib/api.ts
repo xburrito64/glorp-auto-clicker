@@ -9,6 +9,7 @@ import {
   type ClickerState,
   type ClickerStats,
   type LifetimeStats,
+  type RunReport,
   type Settings,
 } from "./types";
 
@@ -36,7 +37,7 @@ export const api = {
   updateSettings: (settings: Settings) => call<Settings>("update_settings", { settings }),
   start: () => call<boolean>("start_clicking"),
   stop: () => call<boolean>("stop_clicking"),
-  isRunning: () => call<boolean>("is_running"),
+  getRun: () => call<RunReport>("get_run"),
   suspendHotkey: (suspend: boolean) => call<void>("suspend_hotkey", { suspend }),
   pickLocation: () => call<void>("pick_location"),
   getStats: () => call<LifetimeStats>("get_stats"),
@@ -147,8 +148,8 @@ const mock = (() => {
           return start();
         case "stop_clicking":
           return stop("stopped");
-        case "is_running":
-          return !!timer;
+        case "get_run":
+          return { life: params.get("life") ?? "", running: !!timer, last: { clicks, cps: 0, avgCps: 0, elapsedSecs: timer ? elapsed() : 0 } };
         case "get_stats":
           return { ...stats, daily: { ...stats.daily } };
         case "reset_stats":

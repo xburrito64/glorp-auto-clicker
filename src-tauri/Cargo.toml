@@ -26,6 +26,8 @@ tauri-plugin-single-instance = "2.5.0"
 tauri-plugin-autostart = "2.6.0"
 fastrand = "2.5.0"
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_Media", "Win32_System_Threading"] }
+webview2-com = "0.39"
+windows-core = "0.62"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 
 

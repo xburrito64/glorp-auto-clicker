@@ -14,6 +14,7 @@
   import Festive from "$lib/scenes/Festive.svelte";
   import type { Mood } from "$lib/types";
   import { pacer } from "$lib/pacer";
+  import { keep, recall } from "$lib/keep";
 
   let {
     theme,
@@ -167,7 +168,10 @@
   /** Awake he only gets a little soft in the sun; the rest happens in his sleep. */
   const mostAwake = $derived(season === "summer" ? 0.5 : 1);
   const turbo = $derived(mood === "clicking" && cps >= TURBO_CPS);
-  let pile = $state(0);
+  // He was out there the whole time, also while his window was gone.
+  const hiddenFor = recall("left", { at: Date.now() }).at;
+  let pile = $state(Math.max(recall("pile", 0), Math.min(1, (Date.now() - hiddenFor) / 1000 / SNOW_FULL_SECS)));
+  $effect(() => keep("pile", pile));
   let shaken = $state(0);
   let chunk = $state(0);
 
@@ -237,7 +241,8 @@
 
   // ---- spring: the sprout on his head grows with the clicks and the rain, until a sneeze blows the petals off
   const GROWS_AT = [20, 60, 130];
-  let growth = $state(0);
+  let growth = $state(recall("growth", 0));
+  $effect(() => keep("growth", growth));
   const bloom = $derived(GROWS_AT.filter((at) => growth >= at).length);
   const flowerShows = $derived(!!outfit.sprout && !outfit.hat);
 

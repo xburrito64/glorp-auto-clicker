@@ -1,5 +1,6 @@
 <!-- Glorp's winter: falling snow, his parked ufo, and a pile of snow that wants to be a snowman. -->
 <script lang="ts">
+  import { keep, recall } from "$lib/keep";
   import { snowmanLines } from "$lib/seasons/winter";
   import Moon from "./Moon.svelte";
   import SnowBoom from "./SnowBoom.svelte";
@@ -20,7 +21,8 @@
   /** 0 = just a heap, 3 = finished. One more click: he swells, wobbles and bursts. */
   const SWELL_MS = 480;
   const SPLAT_MS = 420;
-  let step = $state(0);
+  let step = $state(recall("snowman", 0));
+  $effect(() => keep("snowman", step));
   let swelling = $state(false);
   let booms = $state(0);
   function build() {
