@@ -10,6 +10,9 @@ How it's built and how to run it: see [README.md](README.md).
 **0.3.0** (22.12.2026, released): the seasons. All four seasons, nine special days, and redrawn faces.
 Aaron "really really" likes them.
 
+**0.3.1** (26.12.2026, finished, not released): as light as possible while open, too. Aaron saw 6.5% CPU
+and 170 MB with the winter look, all presents open and the mouse moving, and wanted it "as low as we can".
+
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
 
 ## What matters
@@ -75,22 +78,46 @@ Where: `src/lib/seasons` (dates, sun, lines), `src/lib/scenes` (backgrounds, dec
 `npm test` checks dates and sunsets. In the browser preview, `?now=2026-12-24T22:00` travels in time,
 `&zone=Australia/Sydney` in space, `&old` is someone updating, `&seen=2026-autumn` shows the arrival.
 
-### When Glorp moves (0.2.1)
+### When Glorp moves (0.3.1)
 
-Hiding a window doesn't stop its webview. He kept drawing about 20 animations at the monitor's
-143 frames per second into an invisible window: 26% of a CPU core, up to 68% on Aaron's PC.
+What counts is **how often the window is redrawn**, hardly what moves: every redraw costs about 0.4% of a
+core per frame-per-second. Left alone, a webview redraws at the monitor's full rate (143 times a second)
+as long as anything moves. So `src/lib/pacer.ts` is a conductor: it holds every CSS animation and moves
+them all together, in steps. Slow things (snow, breathing) move less than a pixel per step anyway.
 
-| Glorp is… | Drawing | CPU (one core) |
-|---|---|---|
-| in the tray or minimized | nothing at all | about 0-1% (was 26%) |
-| open, window active or mouse over him | full smoothness | about 23% |
-| open, another app active | 30 fps | about 13% |
-| asleep (left alone for a minute) | 15 fps | about 8% |
+Measured winter day, all presents open, share of one core (Task Manager shows this divided by 24 here):
 
-- `set_ui_awake` / `sync_ui_awake` in `src-tauri/src/lib.rs` put the webview to sleep and wake it.
+| Glorp is… | Steps per second (slow / quick loops / one-off reactions) | 0.3.0 | 0.3.1 |
+|---|---|---|---|
+| in use | 20 / 30 / 60, slow ones 15 after 6 s without the mouse | 29% | 8% |
+| in use, fast gaming mouse moving over him | same | 108% | 15% |
+| open, another app active | 12 / 24 / 30 | 15% | 5% |
+| clicking | 12 / 24 / 30 | 56% | 18% |
+| asleep | 8 / 20 / 30 | | |
+| in the tray or minimized | nothing at all | 0-1% | 0% |
+
+Memory: open 125-214 MB before, about 55-85 MB now. In the tray 5 MB (2 MB if started there).
+
+- **New animations need nothing special**, the conductor finds them. Keep things that never move out of
+  moving layers, and don't animate anything but `transform` and `opacity`. `data-still` pauses an element.
+- **The mouse.** A 1000 Hz mouse made the browser spend a quarter of a core just on receiving messages.
+  `src-tauri/vendor/wry` is wry 0.57.0 plus `src/webview2/visual.rs`: the browser only draws, our window
+  gets the mouse, and pauses 35 ms after each movement (8 ms while dragging) so Windows merges the rest.
+  Clicks and keys aren't held up noticeably. When updating Tauri, carry this over: copy the new wry,
+  add `visual.rs` and its call in `webview2/mod.rs`. If the visual way fails, wry's normal one is used.
+- **No browser in the tray.** 60 s after closing, the webview is let go; a start into the tray doesn't
+  even create one. Opening then takes about 0.6 s instead of 0.1. What should survive that (tab,
+  snow-glorp, flowers, eggs…) goes through `src/lib/keep.ts`; quitting starts afresh, as before.
   Every way of showing or hiding the window has to go through `show_main` / `hide_main`.
-- `src/lib/pacer.ts` lowers the frame rate. A 60 fps cap was tested and saves nothing.
-- The Glorps in the theme picker only move while hovered; three extra nonstop ones cost 9% more.
+- **Tidying up** (`tidy_up`): starting leaves about 30 MB of leftovers, so the webview is told to clean
+  up 2 s after the start and every 30 s. No stutter or flicker, checked by filming the window.
+- **Browser flags** (`additionalBrowserArgs`): drawing without the graphics card costs the same CPU and
+  saves 27 MB; graphics and network run inside the browser process. Setting this replaces wry's own
+  flags, so those are repeated at the front.
+- **The click engine** stays awake before a click only as long as this PC tends to oversleep, learned as
+  it runs. Precision is unchanged.
+- Tried without gain: 60 fps cap, V8's lite and small-heap modes, square corners, no snow.
+- The Glorps in the theme picker only move while hovered.
 - What he'd have said to an empty room waits: the hello on first open, milestone parties, and how
   many clicks he did while hidden.
 
@@ -99,4 +126,5 @@ Hiding a window doesn't stop its webview. He kept drawing about 20 animations at
 Don't trust Windows' normal CPU time (Task Manager, `TotalProcessorTime`) for this: it's sampled at
 fixed ticks, and work in step with the monitor showed anything from 1% to 57% for the same thing.
 Use `QueryProcessCycleTime`, over all of Glorp's processes including `msedgewebview2.exe`.
-For tests, build with another `identifier`, so real settings and stats stay untouched.
+For tests, build with another `identifier`, so real settings and stats stay untouched. Move the mouse for
+real (`SendInput`, 1000 times a second): moves sent through the debugger skip the most expensive part.
