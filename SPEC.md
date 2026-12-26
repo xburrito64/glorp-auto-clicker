@@ -13,7 +13,7 @@ Aaron "really really" likes them.
 **0.3.1** (26.12.2026, released): as light as possible while open, too. Aaron saw 6.5% CPU
 and 170 MB with the winter look, all presents open and the mouse moving, and wanted it "as low as we can".
 
-**0.3.2** (26.12.2026, finished, not released): completely smooth. 0.3.1 moved him in 20-30 steps a second
+**0.3.2** (26.12.2026, released): completely smooth. 0.3.1 moved him in 20-30 steps a second
 and Aaron saw it right away: being completely smooth is "something I really need", more important than savings.
 
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
