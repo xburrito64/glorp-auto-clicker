@@ -10,7 +10,7 @@ How it's built and how to run it: see [README.md](README.md).
 **0.3.0** (22.12.2026, released): the seasons. All four seasons, nine special days, and redrawn faces.
 Aaron "really really" likes them.
 
-**0.3.1** (26.12.2026, finished, not released): as light as possible while open, too. Aaron saw 6.5% CPU
+**0.3.1** (26.12.2026, released): as light as possible while open, too. Aaron saw 6.5% CPU
 and 170 MB with the winter look, all presents open and the mouse moving, and wanted it "as low as we can".
 
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
