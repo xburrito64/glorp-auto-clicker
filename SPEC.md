@@ -100,6 +100,7 @@ Where: `src/lib/seasons` (dates, sun, lines), `src/lib/scenes` (backgrounds, dec
   `requireSignedVersion` also refuses an older version posing as a newer one.
 - He asks GitHub for `latest.json` of the newest release, so **every release needs that file**, or updates
   stop. `npm run release` makes it along with the installer. Nothing about the person is sent.
+  For some minutes after a release GitHub can still name the one before; that sorts itself out.
 
 Where: `src-tauri/src/update.rs`, `src/lib/scenes/Upgrade.svelte`, `scripts/release.mjs`. In the browser preview:
 `?update=1.1.0` (add `&fail` or `&offline`), `?brandnew`.
