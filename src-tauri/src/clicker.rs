@@ -68,7 +68,7 @@ pub struct PaceConfig {
     pub speed: Arc<Speed>,
     /// Random variation of each gap, as a fraction (0.1 = ±10%).
     pub jitter: f64,
-    pub max_ticks: Option<u64>,
+    pub max_clicks: Option<u64>,
     pub max_secs: Option<f64>,
 }
 
@@ -91,11 +91,13 @@ pub struct PaceReport {
     pub high_res_timer: bool,
 }
 
-/// Calls `tick` on a drift-free schedule until stopped or a goal is reached.
-pub fn pace(cfg: &PaceConfig, active: &AtomicBool, mut tick: impl FnMut(u64)) -> PaceReport {
+/// Calls `tick` on a drift-free schedule until stopped or a goal is reached. `tick` says whether it
+/// really clicked: only those count towards `max_clicks`.
+pub fn pace(cfg: &PaceConfig, active: &AtomicBool, mut tick: impl FnMut(u64) -> bool) -> PaceReport {
     let start = Instant::now();
     let end = cfg.max_secs.map(|s| start + Duration::from_secs_f64(s));
-    let max_ticks = cfg.max_ticks.unwrap_or(u64::MAX);
+    let max_clicks = cfg.max_clicks.unwrap_or(u64::MAX);
+    let mut clicked = 0u64;
     // If we ever fall further behind than this (e.g. the PC froze for a moment), the missed
     // time is forgiven rather than "made up" with a flood of clicks.
     let catch_up_limit = |interval: f64| (interval * 4.0).clamp(0.03, 0.5);
@@ -123,13 +125,13 @@ pub fn pace(cfg: &PaceConfig, active: &AtomicBool, mut tick: impl FnMut(u64)) ->
         // A click "happens" when it starts. Gaps are measured start-to-start, so a click that
         // takes Windows a few ms to deliver doesn't push all later clicks back.
         last_tick = Instant::now();
-        tick(ticks);
+        clicked += tick(ticks) as u64;
         ticks += 1;
         let took = last_tick.elapsed();
         tick_time_total += took;
         tick_time_max = tick_time_max.max(took);
         first_tick.get_or_insert(last_tick);
-        if ticks >= max_ticks {
+        if clicked >= max_clicks {
             break true;
         }
 
@@ -304,7 +306,7 @@ fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicB
     let cfg = PaceConfig {
         speed,
         jitter: s.jitter_pct as f64 / 100.0,
-        max_ticks: (s.repeat_mode == RepeatMode::Count).then_some(s.repeat_count),
+        max_clicks: (s.repeat_mode == RepeatMode::Count).then_some(s.repeat_count),
         max_secs: (s.repeat_mode == RepeatMode::Time).then_some(s.duration_secs),
     };
 
@@ -358,6 +360,7 @@ fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicB
         for (step, d) in steps.iter_mut().zip([t1 - t0, t2 - t1, t3 - t2, t4 - t3]) {
             step.add(d);
         }
+        !blocked
     });
     emit(clicks, 0.0, report.ticks);
     write_timing_log(app, &cfg, &report, timer.unthrottled, &steps);
@@ -448,7 +451,7 @@ mod tests {
         PaceConfig {
             speed: Arc::new(Speed::new(interval)),
             jitter: 0.0,
-            max_ticks: None,
+            max_clicks: None,
             max_secs: None,
         }
     }
@@ -464,6 +467,7 @@ mod tests {
         c.max_secs = Some(3.0);
         let report = pace(&c, &active, |_| {
             thread::sleep(Duration::from_micros(fastrand::u64(0..4000)));
+            true
         });
         println!("lagged 100 cps for 3s -> {} ticks", report.ticks);
         assert!(report.completed);
@@ -478,7 +482,10 @@ mod tests {
         let active = AtomicBool::new(true);
         let mut c = cfg(0.010);
         c.max_secs = Some(2.0);
-        let report = pace(&c, &active, |_| thread::sleep(Duration::from_millis(7)));
+        let report = pace(&c, &active, |_| {
+            thread::sleep(Duration::from_millis(7));
+            true
+        });
         println!("100 cps with 7ms clicks for 2s -> {} ticks", report.ticks);
         assert!((199..=201).contains(&report.ticks), "got {} ticks", report.ticks);
     }
@@ -494,6 +501,7 @@ mod tests {
             if i % 50 == 25 {
                 thread::sleep(Duration::from_millis(15));
             }
+            true
         });
         println!("200 cps for 2s with 15ms hiccups -> {} ticks", report.ticks);
         assert!((398..=401).contains(&report.ticks), "got {} ticks", report.ticks);
@@ -507,7 +515,7 @@ mod tests {
         let mut c = cfg(0.010);
         c.jitter = 0.3;
         c.max_secs = Some(3.0);
-        let report = pace(&c, &active, |_| {});
+        let report = pace(&c, &active, |_| true);
         println!("100 cps ±30% for 3s -> {} ticks", report.ticks);
         assert!((290..=310).contains(&report.ticks), "got {} ticks", report.ticks);
     }
@@ -522,7 +530,10 @@ mod tests {
         c.max_secs = Some(3.0);
         let start = Instant::now();
         let mut late = Vec::new();
-        pace(&c, &active, |i| late.push(start.elapsed().as_secs_f64() * 1e3 - i as f64 * 10.0));
+        pace(&c, &active, |i| {
+            late.push(start.elapsed().as_secs_f64() * 1e3 - i as f64 * 10.0);
+            true
+        });
         let first = late[0];
         let mut late: Vec<f64> = late.iter().map(|l| (l - first).abs()).collect();
         late.sort_by(f64::total_cmp);
@@ -543,7 +554,7 @@ mod tests {
             thread::sleep(Duration::from_millis(500));
             speed.set(0.010);
         });
-        let report = pace(&c, &active, |_| {});
+        let report = pace(&c, &active, |_| true);
         changer.join().unwrap();
         println!("60 s gaps, then 100 cps for the last second -> {} ticks", report.ticks);
         assert!(report.completed && !report.steady);
@@ -554,10 +565,26 @@ mod tests {
     fn stops_after_click_goal() {
         let active = AtomicBool::new(true);
         let mut c = cfg(0.001);
-        c.max_ticks = Some(25);
-        let report = pace(&c, &active, |_| {});
+        c.max_clicks = Some(25);
+        let report = pace(&c, &active, |_| true);
         assert!(report.completed);
         assert_eq!(report.ticks, 25);
+    }
+
+    /// "100 clicks" means 100 real ones, also if he had to hold still in between (at his tray menu).
+    #[test]
+    fn held_clicks_dont_count_towards_the_goal() {
+        let active = AtomicBool::new(true);
+        let mut c = cfg(0.001);
+        c.max_clicks = Some(100);
+        let mut clicks = 0;
+        let report = pace(&c, &active, |i| {
+            let held = i < 30;
+            clicks += !held as u32;
+            !held
+        });
+        assert!(report.completed);
+        assert_eq!((clicks, report.ticks), (100, 130));
     }
 
     #[test]
@@ -565,7 +592,7 @@ mod tests {
         let active = AtomicBool::new(true);
         let mut c = cfg(0.3);
         c.max_secs = Some(1.0);
-        let report = pace(&c, &active, |_| {});
+        let report = pace(&c, &active, |_| true);
         assert!(report.completed);
         assert_eq!(report.ticks, 4); // at 0.0, 0.3, 0.6 and 0.9 s
         let secs = report.elapsed.as_secs_f64();

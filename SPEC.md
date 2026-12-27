@@ -99,7 +99,8 @@ He saw other apps with their own right-click menus and wanted ours "way cooler a
   that's none of the four gets a fifth button, "Yours", so there's a way back.
 - **Quit reacts only after 0.17 s**: the mouse passes it on every way up from the tray.
 - **He doesn't click while the menu is open or the mouse is on his icon**: he'd hit his own menu, or drag
-  the mouse away from it, and "Stop" couldn't be reached.
+  the mouse away from it, and "Stop" couldn't be reached. Those skipped clicks don't count towards
+  "stop after 100 clicks" (Aaron's own setting, with a fixed spot).
 - **Start counts down 3-2-1** when he clicks at the mouse, like the big button: the mouse is still at the
   menu then. The old menu started at once, on whatever was behind it.
 - A new speed counts at once, also in the middle of a run, from the menu and from his window. Such a run has
