@@ -16,7 +16,7 @@ and 170 MB with the winter look, all presents open and the mouse moving, and wan
 **0.3.2** (26.12.2026, released): completely smooth. 0.3.1 moved him in 20-30 steps a second
 and Aaron saw it right away: being completely smooth is "something I really need", more important than savings.
 
-**0.4.0** (27.12.2026, built, not released yet): Glorp's own tray menu instead of the plain Windows one.
+**0.4.0** (27.12.2026, on Aaron's PC, not released yet): Glorp's own tray menu instead of the plain Windows one.
 
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
 
