@@ -320,7 +320,7 @@
     if (countdown > 0) return null;
     if (flash) return flash.face;
     if (running && barred) return F("teary", "wavy", { brows: "worried" });
-    if (running && hovering && settings.positionMode === "cursor") return F("wide", "o", { fx: ["question"] });
+    if (running && hovering) return F("wide", "o", { fx: ["question"] });
     if (running && runLine) return runLine.face;
     if (newYearIn > 0 && !running) return F("star", "open", { fx: ["sparkles"] });
     if (offering && !running) return NEWS.face;
@@ -340,7 +340,7 @@
     if (newYearIn > 0 && !running) return `${newYearIn}…`;
     if (flash) return flash.text;
     if (running && barred) return "windows won't let me click in that app. start me as administrator too?";
-    if (running && hovering && settings.positionMode === "cursor") return "move off my window to glorp!";
+    if (running && hovering) return settings.positionMode === "cursor" ? "move off my window to glorp!" : "i'm sitting on your spot! move me away?";
     if (running && runLine) return lineText(runLine, ctx());
     if (running) return "glorp glorp!";
     if (offering) return lineText(NEWS, ctx());
