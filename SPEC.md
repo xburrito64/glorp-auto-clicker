@@ -18,7 +18,7 @@ and Aaron saw it right away: being completely smooth is "something I really need
 
 **0.4.0** (27.12.2026, only ever on Aaron's PC): Glorp's own tray menu instead of the plain Windows one.
 
-**1.0.0** (27.12.2026): the first "real" version. Aaron found it perfect as it was; what was left were four
+**1.0.0** (27.12.2026, released): the first "real" version. Aaron found it perfect as it was; what was left were four
 weak spots (below) and the auto-updater, which he wanted in it: "important enough for the first real version".
 
 Ideas for after 1.0: hold-down mode, click sequences over several saved spots, more themes and mascots.
