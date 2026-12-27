@@ -25,10 +25,11 @@ use windows_sys::Win32::{
             GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN,
             MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
             MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, VK_ESCAPE,
-            VK_LBUTTON,
+            VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
         },
         WindowsAndMessaging::{
-            GetCursorPos, GetForegroundWindow, GetWindowRect, IsWindowVisible, SetCursorPos,
+            GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
+            SetCursorPos, SetWindowLongPtrW, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
         },
     },
 };
@@ -90,20 +91,48 @@ pub fn cursor_over_own_window(own: isize) -> bool {
     }
     let hwnd = own as HWND;
     unsafe {
-        if IsWindowVisible(hwnd) == 0 || GetForegroundWindow() != hwnd {
-            return false;
-        }
-        let mut r = RECT {
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
-        };
-        if GetWindowRect(hwnd, &mut r) == 0 {
-            return false;
-        }
-        let (x, y) = cursor_pos();
-        x >= r.left && x < r.right && y >= r.top && y < r.bottom
+        IsWindowVisible(hwnd) != 0 && GetForegroundWindow() == hwnd && cursor_over(own)
+    }
+}
+
+/// True if the cursor is anywhere within this window's frame.
+pub fn cursor_over(window: isize) -> bool {
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    if unsafe { GetWindowRect(window as HWND, &mut r) } == 0 {
+        return false;
+    }
+    let (x, y) = cursor_pos();
+    x >= r.left && x < r.right && y >= r.top && y < r.bottom
+}
+
+/// True if what's under the cursor is the taskbar or the little window with the hidden tray icons.
+/// Not for the clicking itself: this can wait for other programs (see above).
+pub fn cursor_over_tray() -> bool {
+    let (x, y) = cursor_pos();
+    let mut name = [0u16; 64];
+    let len = unsafe {
+        let root = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
+        GetClassNameW(root, name.as_mut_ptr(), name.len() as i32)
+    };
+    let name = String::from_utf16_lossy(&name[..len.max(0) as usize]);
+    // The last one is what Windows 10 calls it.
+    ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "TopLevelWindowForOverflowXamlIsland", "NotifyIconOverflowWindow"].contains(&name.as_str())
+}
+
+pub fn in_front(window: isize) -> bool {
+    unsafe { GetForegroundWindow() == window as HWND }
+}
+
+pub fn any_button_down() -> bool {
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(key_down)
+}
+
+/// Marks a window as a mere helper, so Alt+Tab doesn't list it. Showing it undoes this.
+pub fn keep_out_of_alt_tab(window: isize) {
+    let hwnd = window as HWND;
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (style | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize));
     }
 }
 

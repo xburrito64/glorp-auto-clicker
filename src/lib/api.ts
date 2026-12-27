@@ -9,6 +9,7 @@ import {
   type ClickerState,
   type ClickerStats,
   type LifetimeStats,
+  type MenuOpening,
   type RunReport,
   type Settings,
 } from "./types";
@@ -22,6 +23,14 @@ type Events = {
   "stats-updated": LifetimeStats;
   /** Another window lies over all of him. */
   covered: boolean;
+  /** The tray menu: come up, melt away, and the number he's counting down at. */
+  "menu-open": MenuOpening;
+  "menu-close": null;
+  "menu-count": number;
+  /** The tray menu picked another speed (ms between clicks). */
+  "speed-changed": number;
+  /** He was poked, in his window or in the tray menu. */
+  pokes: number;
 };
 
 export function on<K extends keyof Events>(event: K, cb: (payload: Events[K]) => void): Promise<UnlistenFn> {
@@ -48,6 +57,11 @@ export const api = {
   ready: () => call<void>("frontend_ready"),
   hide: () => call<void>("hide_window"),
   quit: () => call<void>("quit_app"),
+  menuReady: () => call<void>("menu_ready"),
+  menuClose: () => call<void>("menu_close"),
+  menuOpenGlorp: () => call<void>("menu_open_glorp"),
+  menuStart: () => call<void>("menu_start"),
+  menuSpeed: (intervalMs: number) => call<Settings>("menu_speed", { intervalMs }),
   minimize: () => (inTauri ? getCurrentWindow().minimize() : Promise.resolve()),
 };
 
@@ -60,6 +74,10 @@ const mock = (() => {
   const params = new URLSearchParams(location.search);
   if (params.has("old")) settings = { ...settings, theme: "glorp-night", followSeasons: false, specialDays: false, seasonsAsked: false };
   settings.seasonSeen = params.get("seen") ?? "";
+  // For the tray menu (/menu): ?ms=25 is the speed, ?run is while clicking, ?quiet=600 nothing going on for 600 s.
+  if (params.has("ms")) settings.intervalMs = Number(params.get("ms"));
+  if (params.has("theme")) settings = { ...settings, theme: params.get("theme")!, followSeasons: false };
+  let countTimer: ReturnType<typeof setInterval> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let clicks = 0;
   let startedAt = 0;
@@ -157,6 +175,38 @@ const mock = (() => {
         case "reset_stats":
           Object.assign(stats, { ...EMPTY_STATS, daily: {} });
           return { ...stats };
+        case "menu_ready":
+          if (params.has("run")) start();
+          setTimeout(() => {
+            const opening: MenuOpening = { settings: { ...settings }, running: !!timer, clicks: timer ? 1204 : 0, today: params.has("new") ? 0 : 4210, count: 0, quietSecs: Number(params.get("quiet") ?? 20), iconX: Number(params.get("x") ?? 152), below: params.has("below") };
+            emit("menu-open", opening);
+            Object.assign(window, { __open: () => emit("menu-open", opening), __shut: () => emit("menu-close", null) });
+          }, Number(params.get("wait") ?? 0));
+          return;
+        case "menu_close":
+        case "menu_open_glorp":
+          emit("menu-close", null);
+          return;
+        case "menu_speed":
+          settings.intervalMs = args!.intervalMs as number;
+          return { ...settings };
+        case "menu_start": {
+          const counting = !!countTimer;
+          clearInterval(countTimer);
+          countTimer = undefined;
+          emit("menu-count", counting ? 0 : 3);
+          if (counting) return;
+          let left = 3;
+          countTimer = setInterval(() => {
+            left -= 1;
+            if (left > 0) return emit("menu-count", left);
+            clearInterval(countTimer);
+            countTimer = undefined;
+            emit("menu-close", null);
+            start();
+          }, 1000);
+          return;
+        }
         case "record_poke":
           return ++stats.pokes;
         case "pick_location":

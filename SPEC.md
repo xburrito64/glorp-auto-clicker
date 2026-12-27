@@ -16,6 +16,8 @@ and 170 MB with the winter look, all presents open and the mouse moving, and wan
 **0.3.2** (26.12.2026, released): completely smooth. 0.3.1 moved him in 20-30 steps a second
 and Aaron saw it right away: being completely smooth is "something I really need", more important than savings.
 
+**0.4.0** (27.12.2026, built, not released yet): Glorp's own tray menu instead of the plain Windows one.
+
 Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
 
 ## What matters
@@ -82,6 +84,34 @@ Where: `src/lib/seasons` (dates, sun, lines), `src/lib/scenes` (backgrounds, dec
 `src/lib/themes/glorp/Wardrobe.svelte` (clothes, snow on him), colors in `src/lib/themes/index.ts`.
 `npm test` checks dates and sunsets. In the browser preview, `?now=2026-12-24T22:00` travels in time,
 `&zone=Australia/Sydney` in space, `&old` is someone updating, `&seen=2026-autumn` shows the arrival.
+
+### The tray menu (0.4.0, Aaron, 27.12.2026)
+
+He saw other apps with their own right-click menus and wanted ours "way cooler and fitting".
+
+- **The menu is Glorp popping out of the tray**: a slime panel stretches up out of his icon, he hangs over
+  its top edge with both paws (peeking, not big: Aaron's choice) and reacts to what you point at. Start:
+  star eyes, one paw up. Open: waves. Quit: slowly sinks behind the edge, crying; if you stay he's relieved,
+  if you don't, one paw waves goodbye. He's asleep after five quiet minutes, and wakes when you look.
+- Always dark, like the taskbar: it wears the night colors of his look. The edge is the season (snow, sand,
+  leaves, grass, otherwise dripping slime), at night there are stars, and he wears what he wears.
+- Aaron picked: what he's up to, the four speeds, and poking him. Not picked: speed with - and +. A speed
+  that's none of the four gets a fifth button, "Yours", so there's a way back.
+- **Quit reacts only after 0.17 s**: the mouse passes it on every way up from the tray.
+- **He doesn't click while the menu is open or the mouse is on his icon**: he'd hit his own menu, or drag
+  the mouse away from it, and "Stop" couldn't be reached.
+- **Start counts down 3-2-1** when he clicks at the mouse, like the big button: the mouse is still at the
+  menu then. The old menu started at once, on whatever was behind it.
+- A new speed counts at once, also in the middle of a run, from the menu and from his window. Such a run has
+  no accuracy in the stats: there's no single speed to compare with.
+- It's a window of its own that only exists when needed, so the tray still costs 0%. First opening about
+  0.6 s (Aaron: fine), less if the mouse rests on the icon first (he starts getting ready then), instant
+  within a minute. Open: 144 frames a second, no gap over 13 ms.
+- Windows doesn't reliably tell when the mouse leaves an icon: `look_at_icon` looks for itself.
+
+Where: `src-tauri/src/menu.rs`, `src/routes/menu`, `src/lib/menu`. In the browser preview: `/menu`, with `?run`
+(clicking), `?quiet=900` (asleep), `?ms=27` (own speed), `?theme=bubblegum`, `?below`, and `?now=` as usual.
+Testing it with a real mouse: only let him click while your own test window is really under the mouse.
 
 ### When Glorp moves (0.3.2)
 

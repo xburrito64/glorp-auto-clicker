@@ -439,6 +439,8 @@
         if (hit && document.hidden) missedParty = hit;
         else if (hit) setTimeout(() => party(hit), 3000);
       }),
+      on("speed-changed", (ms) => (settings.intervalMs = ms)),
+      on("pokes", (n) => (lifetime.pokes = n)),
       on("pick-result", (p) => {
         picking = false;
         if (p) {

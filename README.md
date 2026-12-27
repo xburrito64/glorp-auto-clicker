@@ -23,6 +23,7 @@ Built with [Tauri 2](https://tauri.app) (Rust backend) and [Svelte 5](https://sv
 - Follow the mouse, or click a fixed spot (with an on-screen picker)
 - Global start/stop hotkey (default **F6**), can be changed in the app
 - Closing the window hides Glorp in the system tray (the hidden icons next to the clock)
+- Right-click him there and he pops up with his own menu: start and stop, speeds, and a Glorp to poke
 - Start with Windows, and optionally start hidden in the tray
 - Practically free in the tray: when nobody can see Glorp, nothing is drawn at all
 - Themes: Slime Meadow, Space Goo, Bubblegum, and one for every season
@@ -50,6 +51,7 @@ src-tauri/src/
   settings.rs             settings + saving to %APPDATA%\com.glorp.clicker
   stats.rs                lifetime stats (stats.json in the same folder)
   lib.rs                  tray, hotkey, window, commands
+  menu.rs                 the tray menu's window
 scripts/make-icons.mjs    renders Glorp into the app + tray icons
 ```
 

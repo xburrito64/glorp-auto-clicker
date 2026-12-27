@@ -120,6 +120,23 @@ export interface RunReport {
   last: ClickerStats;
 }
 
+/** Mirrors `Opening` in src-tauri/src/menu.rs: what the tray menu needs to know each time it opens. */
+export interface MenuOpening {
+  settings: Settings;
+  running: boolean;
+  /** In the run that's going on. */
+  clicks: number;
+  today: number;
+  /** Counting down to the first click: the number he's at, or 0. */
+  count: number;
+  /** How long nothing has happened. */
+  quietSecs: number;
+  /** Where the middle of the tray icon is, from the window's left edge. */
+  iconX: number;
+  /** The menu hangs below the icon, not above it. */
+  below: boolean;
+}
+
 export interface ClickerState {
   running: boolean;
   reason: "started" | "stopped" | "done";

@@ -45,6 +45,8 @@ pub struct Session {
     /// Time between the first and the last scheduled click.
     pub span_secs: f64,
     pub target_cps: f64,
+    /// False if the speed was changed on the way: then there's no single target to measure against.
+    pub steady: bool,
     pub button: MouseButton,
     pub double: bool,
     pub cpu_secs: f64,
@@ -53,7 +55,7 @@ pub struct Session {
 impl Session {
     /// How close the real click rate was to the target (1.0 = perfect), if measurable.
     pub fn accuracy(&self) -> Option<f64> {
-        if self.ticks < 10 || self.span_secs <= 0.0 {
+        if !self.steady || self.ticks < 10 || self.span_secs <= 0.0 {
             return None;
         }
         let actual = (self.ticks - 1) as f64 / self.span_secs;

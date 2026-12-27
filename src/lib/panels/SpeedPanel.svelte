@@ -4,6 +4,7 @@
   import Segmented from "$lib/components/Segmented.svelte";
   import type { DurationUnit, IntervalUnit, Settings } from "$lib/types";
   import { fmtDuration } from "$lib/format";
+  import { isSpeed, SPEEDS } from "$lib/speeds";
 
   let { settings = $bindable() }: { settings: Settings } = $props();
 
@@ -25,13 +26,6 @@
 
   const cfg = $derived(unitCfg[settings.intervalUnit]);
   const cps = $derived(1000 / settings.intervalMs);
-
-  const presets = [
-    { label: "Chill", cps: 1 },
-    { label: "Quick", cps: 10 },
-    { label: "Turbo", cps: 30 },
-    { label: "Glorpspeed", cps: 100 },
-  ];
 
   const fmtCps = (n: number) => (n >= 10 ? Math.round(n).toString() : Number(n.toFixed(2)).toString());
   const summary = $derived(
@@ -68,11 +62,11 @@
   </div>
   <p class="summary">{summary}</p>
   <div class="presets">
-    {#each presets as p (p.label)}
+    {#each SPEEDS as p (p.label)}
       <button
         type="button"
         class="chip"
-        class:on={Math.abs(cps - p.cps) < 0.001}
+        class:on={isSpeed(settings.intervalMs, p.cps)}
         onclick={() => (settings.intervalMs = 1000 / p.cps)}
       >
         {p.label}<small>{p.cps}/s</small>

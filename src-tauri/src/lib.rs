@@ -1,6 +1,7 @@
 mod clicker;
 mod covered;
 mod input;
+mod menu;
 mod settings;
 mod stats;
 
@@ -15,14 +16,14 @@ use std::{
 };
 use tauri::{
     image::Image,
-    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use clicker::{Clicker, LiveStats};
+use menu::TrayMenu;
 use settings::Settings;
 use stats::{LifetimeStats, Session};
 
@@ -61,7 +62,6 @@ struct AppState {
     /// Tells the page whether it's still the same Glorp it remembers things from.
     life: String,
     last_run: Mutex<LiveStats>,
-    tray_toggle: Mutex<Option<MenuItem<Wry>>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -79,6 +79,7 @@ struct PickPayload {
 /// Tells the UI and the tray that the clicker started/stopped.
 pub(crate) fn notify_state(app: &AppHandle, running: bool, reason: &'static str) {
     let _ = app.emit("clicker-state", StatePayload { running, reason });
+    app.state::<TrayMenu>().stir();
     refresh_tray(app, running);
 }
 
@@ -95,8 +96,6 @@ pub(crate) fn record_session(app: &AppHandle, session: Session) {
 }
 
 fn refresh_tray(app: &AppHandle, running: bool) {
-    let state = app.state::<AppState>();
-    let hotkey = state.settings.lock().unwrap().hotkey.clone();
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let bytes = if running { TRAY_ACTIVE } else { TRAY_IDLE };
         if let Ok(icon) = Image::from_bytes(bytes) {
@@ -107,12 +106,9 @@ fn refresh_tray(app: &AppHandle, running: bool) {
         } else {
             "Glorp Clicker · resting"
         };
-        let _ = tray.set_tooltip(Some(tip));
-    }
-    let item = state.tray_toggle.lock().unwrap().clone();
-    if let Some(item) = item {
-        let label = if running { "Stop clicking" } else { "Start clicking" };
-        let _ = item.set_text(format!("{label}\t{}", pretty_hotkey(&hotkey)));
+        // Windows would lay its hint right over the menu.
+        let tip = (!app.state::<TrayMenu>().is_open()).then_some(tip);
+        let _ = tray.set_tooltip(Some(tip.unwrap_or_default()));
     }
 }
 
@@ -321,6 +317,7 @@ fn show_main(app: &AppHandle) {
 fn hide_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
+        app.state::<TrayMenu>().stir();
         sync_ui_awake(app);
         plan_leaving(app);
     }
@@ -329,6 +326,8 @@ fn hide_main(app: &AppHandle) {
 fn start(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     let settings = state.settings.lock().unwrap().clone();
+    app.state::<TrayMenu>().stop_counting();
+    menu::look_at_icon(app);
     let started = state
         .clicker
         .start(app.clone(), settings, Arc::clone(&state.window_handle));
@@ -392,10 +391,10 @@ fn update_settings(app: AppHandle, settings: Settings) -> Result<Settings, Strin
     }
 
     *state.settings.lock().unwrap() = new.clone();
-    settings::save(&app, &new)?;
-    if new.hotkey != old.hotkey {
-        refresh_tray(&app, state.clicker.is_running());
+    if new.interval_ms != old.interval_ms {
+        state.clicker.set_interval(new.interval_ms);
     }
+    settings::save(&app, &new)?;
     Ok(new)
 }
 
@@ -487,7 +486,10 @@ fn record_poke(app: AppHandle) -> u64 {
         stats.clone()
     };
     let _ = stats::save(&app, &snapshot);
-    snapshot.pokes
+    let pokes = snapshot.pokes;
+    // He can be poked in his window and in the tray menu: both keep count.
+    let _ = app.emit("pokes", pokes);
+    pokes
 }
 
 /// Called by the UI once it has rendered, so the window never flashes blank.
@@ -513,41 +515,19 @@ fn quit_app(app: AppHandle) {
 // ---------------------------------------------------------------- setup
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let toggle_item = MenuItem::with_id(app, "toggle", "Start clicking", true, None::<&str>)?;
-    let open_item = MenuItem::with_id(app, "open", "Open Glorp", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &toggle_item,
-            &open_item,
-            &PredefinedMenuItem::separator(app)?,
-            &quit_item,
-        ],
-    )?;
-    *app.state::<AppState>().tray_toggle.lock().unwrap() = Some(toggle_item);
-
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(Image::from_bytes(TRAY_IDLE)?)
         .tooltip("Glorp Clicker · resting")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "toggle" => {
-                toggle(app);
-            }
-            "open" => show_main(app),
-            "quit" => quit_app(app.clone()),
-            _ => {}
-        })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                show_main(tray.app_handle());
+            let app = tray.app_handle();
+            match event {
+                TrayIconEvent::Click { button, button_state: MouseButtonState::Up, rect, .. } => match button {
+                    MouseButton::Left => show_main(app),
+                    MouseButton::Right => menu::open(app, rect),
+                    _ => {}
+                },
+                TrayIconEvent::Enter { rect, .. } | TrayIconEvent::Move { rect, .. } => menu::mouse_on_icon(app, rect),
+                _ => {}
             }
         })
         .build(app)?;
@@ -608,8 +588,8 @@ pub fn run() {
                     .map_or(0, |d| d.as_millis())
                     .to_string(),
                 last_run: Mutex::new(LiveStats::default()),
-                tray_toggle: Mutex::new(None),
             });
+            app.manage(TrayMenu::default());
 
             if register_hotkey(&handle, &hotkey).is_err() {
                 // Fall back to the default if the saved one is taken.
@@ -637,6 +617,11 @@ pub fn run() {
             record_poke,
             hide_window,
             quit_app,
+            menu::menu_ready,
+            menu::menu_close,
+            menu::menu_open_glorp,
+            menu::menu_start,
+            menu::menu_speed,
         ])
         // Raw mouse and keyboard events, up to 1000 a second: nothing here needs them.
         .device_event_filter(tauri::DeviceEventFilter::Always)

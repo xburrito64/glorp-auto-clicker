@@ -8,16 +8,17 @@
 use serde::Serialize;
 use std::{
     sync::{
-        atomic::{AtomicBool, AtomicIsize, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering},
         Arc, Mutex,
     },
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     input,
+    menu::TrayMenu,
     settings::{ClickKind, PositionMode, RepeatMode, Settings},
     stats::Session,
 };
@@ -47,9 +48,24 @@ pub struct LiveStats {
 
 // ---------------------------------------------------------------- pacing
 
+/// Seconds between clicks, changeable while a run is going on.
+#[derive(Default)]
+pub struct Speed(AtomicU64);
+
+impl Speed {
+    pub fn new(secs: f64) -> Self {
+        Self(AtomicU64::new(secs.to_bits()))
+    }
+    pub fn set(&self, secs: f64) {
+        self.0.store(secs.to_bits(), Ordering::Relaxed);
+    }
+    pub fn get(&self) -> f64 {
+        f64::from_bits(self.0.load(Ordering::Relaxed))
+    }
+}
+
 pub struct PaceConfig {
-    /// Seconds between clicks.
-    pub interval: f64,
+    pub speed: Arc<Speed>,
     /// Random variation of each gap, as a fraction (0.1 = ±10%).
     pub jitter: f64,
     pub max_ticks: Option<u64>,
@@ -64,6 +80,8 @@ pub struct PaceReport {
     pub span: Duration,
     /// True if the run reached its click/time goal (false if it was stopped).
     pub completed: bool,
+    /// The speed stayed the same all the way.
+    pub steady: bool,
     /// Diagnostics: time spent inside `tick`, and how the sleeps behaved.
     pub tick_time_total: Duration,
     pub tick_time_max: Duration,
@@ -80,7 +98,9 @@ pub fn pace(cfg: &PaceConfig, active: &AtomicBool, mut tick: impl FnMut(u64)) ->
     let max_ticks = cfg.max_ticks.unwrap_or(u64::MAX);
     // If we ever fall further behind than this (e.g. the PC froze for a moment), the missed
     // time is forgiven rather than "made up" with a flood of clicks.
-    let catch_up_limit = (cfg.interval * 4.0).clamp(0.03, 0.5);
+    let catch_up_limit = |interval: f64| (interval * 4.0).clamp(0.03, 0.5);
+    let mut interval = cfg.speed.get();
+    let mut steady = true;
 
     // Seconds after `start` at which the next click is due. Kept as one running total
     // (not a chain of rounded waits) so no rounding error can accumulate.
@@ -113,31 +133,44 @@ pub fn pace(cfg: &PaceConfig, active: &AtomicBool, mut tick: impl FnMut(u64)) ->
             break true;
         }
 
-        let gap = if cfg.jitter > 0.0 {
-            cfg.interval * (1.0 + cfg.jitter * (fastrand::f64() * 2.0 - 1.0))
-        } else {
-            cfg.interval
-        };
-        due_at += gap;
-
-        let now_secs = start.elapsed().as_secs_f64();
-        if now_secs - due_at > catch_up_limit {
-            due_at = now_secs;
-        }
-
-        // Course correction: aim for the timetable, but never closer to the last click
-        // than half a normal gap.
-        let on_schedule = start + Duration::from_secs_f64(due_at);
-        let earliest = last_tick + Duration::from_secs_f64(gap * MIN_GAP_FRACTION);
-        let deadline = on_schedule.max(earliest);
-
-        if let Some(e) = end {
-            if deadline >= e {
-                wait_until(e, active, &sleeper);
-                break active.load(Ordering::Relaxed);
+        // A new speed counts right away, also in the middle of a long wait: then a new timetable
+        // starts from the last click.
+        let ended = loop {
+            let wanted = cfg.speed.get();
+            if wanted != interval {
+                interval = wanted;
+                steady = false;
+                due_at = (last_tick - start).as_secs_f64();
             }
+            let before = due_at;
+            let gap = if cfg.jitter > 0.0 {
+                interval * (1.0 + cfg.jitter * (fastrand::f64() * 2.0 - 1.0))
+            } else {
+                interval
+            };
+            due_at += gap;
+
+            let now_secs = start.elapsed().as_secs_f64();
+            if now_secs - due_at > catch_up_limit(interval) {
+                due_at = now_secs;
+            }
+
+            // Course correction: aim for the timetable, but never closer to the last click
+            // than half a normal gap.
+            let on_schedule = start + Duration::from_secs_f64(due_at);
+            let earliest = last_tick + Duration::from_secs_f64(gap * MIN_GAP_FRACTION);
+            let deadline = on_schedule.max(earliest);
+
+            let last_wait = end.is_some_and(|e| deadline >= e);
+            let until = if last_wait { end.unwrap() } else { deadline };
+            if wait_until(until, active, &sleeper, || cfg.speed.get() != interval) {
+                break last_wait;
+            }
+            due_at = before;
+        };
+        if ended {
+            break active.load(Ordering::Relaxed);
         }
-        wait_until(deadline, active, &sleeper);
     };
 
     PaceReport {
@@ -145,6 +178,7 @@ pub fn pace(cfg: &PaceConfig, active: &AtomicBool, mut tick: impl FnMut(u64)) ->
         elapsed: start.elapsed(),
         span: first_tick.map(|f| last_tick - f).unwrap_or_default(),
         completed,
+        steady,
         tick_time_total,
         tick_time_max,
         naps: sleeper.naps.get(),
@@ -158,15 +192,18 @@ fn spin_window(sleeper: &input::PreciseSleeper) -> Duration {
     sleeper.usual_oversleep().clamp(SPIN_SHORTEST, SPIN_LONGEST)
 }
 
-fn wait_until(deadline: Instant, active: &AtomicBool, sleeper: &input::PreciseSleeper) {
-
+/// Returns false if `changed` ended the wait early.
+fn wait_until(deadline: Instant, active: &AtomicBool, sleeper: &input::PreciseSleeper, changed: impl Fn() -> bool) -> bool {
     loop {
         if !active.load(Ordering::Relaxed) {
-            return;
+            return true;
         }
         let now = Instant::now();
         if now >= deadline {
-            return;
+            return true;
+        }
+        if changed() {
+            return false;
         }
         let left = deadline - now;
         let spin = spin_window(sleeper);
@@ -183,6 +220,8 @@ fn wait_until(deadline: Instant, active: &AtomicBool, sleeper: &input::PreciseSl
 
 struct Run {
     active: Arc<AtomicBool>,
+    speed: Arc<Speed>,
+    clicks: Arc<AtomicU64>,
 }
 
 #[derive(Default)]
@@ -193,6 +232,18 @@ pub struct Clicker {
 impl Clicker {
     pub fn is_running(&self) -> bool {
         self.current.lock().unwrap().is_some()
+    }
+
+    /// Clicks made in the run that's going on.
+    pub fn clicks(&self) -> Option<u64> {
+        self.current.lock().unwrap().as_ref().map(|r| r.clicks.load(Ordering::Relaxed))
+    }
+
+    /// Changes the speed of the run that's going on, if there is one.
+    pub fn set_interval(&self, ms: f64) {
+        if let Some(run) = self.current.lock().unwrap().as_ref() {
+            run.speed.set(ms / 1000.0);
+        }
     }
 
     /// Starts a run with a snapshot of `settings`. Returns false if already running.
@@ -206,10 +257,13 @@ impl Clicker {
         let active = Arc::new(AtomicBool::new(true));
         let slot = Arc::clone(&self.current);
         let run_active = Arc::clone(&active);
+        let speed = Arc::new(Speed::new(settings.interval_ms / 1000.0));
+        let clicks = Arc::new(AtomicU64::new(0));
+        let (run_speed, run_clicks) = (Arc::clone(&speed), Arc::clone(&clicks));
         thread::Builder::new()
             .name("glorp-clicker".into())
             .spawn(move || {
-                let completed = run(&app, &settings, &own_window, &run_active);
+                let completed = run(&app, &settings, &own_window, &run_active, run_speed, &run_clicks);
                 // Only report "done" if nobody stopped us in the meantime.
                 if completed {
                     let mut current = slot.lock().unwrap();
@@ -224,7 +278,7 @@ impl Clicker {
                 }
             })
             .expect("failed to spawn clicker thread");
-        *current = Some(Run { active });
+        *current = Some(Run { active, speed, clicks });
         true
     }
 
@@ -241,14 +295,14 @@ impl Clicker {
 }
 
 /// Runs one clicking session. Returns true if it ended by itself (goal reached).
-fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicBool) -> bool {
+fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicBool, speed: Arc<Speed>, count: &AtomicU64) -> bool {
     let timer = input::HighResTimer::new();
     input::boost_current_thread();
     let cpu_before = input::process_cpu_time();
     let started = Instant::now();
 
     let cfg = PaceConfig {
-        interval: s.interval_ms / 1000.0,
+        speed,
         jitter: s.jitter_pct as f64 / 100.0,
         max_ticks: (s.repeat_mode == RepeatMode::Count).then_some(s.repeat_count),
         max_secs: (s.repeat_mode == RepeatMode::Time).then_some(s.duration_secs),
@@ -276,18 +330,22 @@ fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicB
 
     // Diagnostics: time spent in each step of a tick (move, check, click, ui update).
     let mut steps = [StepTime::default(); 4];
+    let menu = app.state::<TrayMenu>();
     let report = pace(&cfg, active, |tick| {
         let t0 = Instant::now();
-        if s.position_mode == PositionMode::Fixed {
+        // Someone's at his tray menu: he keeps his paws (and the mouse) still, or it couldn't be used.
+        let hold = menu.holds_clicks(s.position_mode == PositionMode::Cursor);
+        if s.position_mode == PositionMode::Fixed && !hold {
             input::set_cursor_pos(s.fixed_x, s.fixed_y);
         }
         let t1 = Instant::now();
         // Safety: never click on Glorp's own window (e.g. the Start/Stop button).
-        let blocked = input::cursor_over_own_window(own_window.load(Ordering::Relaxed));
+        let blocked = hold || input::cursor_over_own_window(own_window.load(Ordering::Relaxed));
         let t2 = Instant::now();
         if !blocked {
             input::click(s.button, s.click_kind);
             clicks += 1;
+            count.store(clicks, Ordering::Relaxed);
         }
         let t3 = Instant::now();
         let since = last_emit.elapsed();
@@ -311,7 +369,8 @@ fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicB
             ticks: report.ticks,
             secs: report.elapsed.as_secs_f64(),
             span_secs: report.span.as_secs_f64(),
-            target_cps: 1.0 / cfg.interval,
+            target_cps: 1.0 / cfg.speed.get(),
+            steady: report.steady,
             button: s.button,
             double: s.click_kind == ClickKind::Double,
             cpu_secs: (input::process_cpu_time() - cpu_before).as_secs_f64(),
@@ -351,7 +410,6 @@ fn write_timing_log(
     unthrottled: bool,
     steps: &[StepTime; 4],
 ) {
-    use tauri::Manager;
     if std::env::var_os("GLORP_TIMING_LOG").is_none() {
         return;
     }
@@ -364,7 +422,7 @@ fn write_timing_log(
          tick time avg {:?}, max {:?}\n\
          naps {}, oversleep avg {:?}, max {:?}\n\
          move {}\ncheck {}\nclick {}\nui {}\n",
-        1.0 / cfg.interval,
+        1.0 / cfg.speed.get(),
         actual,
         r.ticks,
         r.high_res_timer,
@@ -388,7 +446,7 @@ mod tests {
 
     fn cfg(interval: f64) -> PaceConfig {
         PaceConfig {
-            interval,
+            speed: Arc::new(Speed::new(interval)),
             jitter: 0.0,
             max_ticks: None,
             max_secs: None,
@@ -471,6 +529,25 @@ mod tests {
         let at = |p: f64| late[((late.len() - 1) as f64 * p) as usize];
         println!("late by: usually {:.3} ms, 95% under {:.3}, 99% under {:.3}, worst {:.3}", at(0.5), at(0.95), at(0.99), at(1.0));
         assert!(at(0.5) < 0.5, "clicks are usually {} ms off", at(0.5));
+    }
+
+    /// Picking another speed in the middle of a run takes over right away, even out of a long wait.
+    #[test]
+    fn new_speed_takes_over_at_once() {
+        let _t = input::HighResTimer::new();
+        let active = AtomicBool::new(true);
+        let mut c = cfg(60.0);
+        c.max_secs = Some(1.5);
+        let speed = Arc::clone(&c.speed);
+        let changer = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(500));
+            speed.set(0.010);
+        });
+        let report = pace(&c, &active, |_| {});
+        changer.join().unwrap();
+        println!("60 s gaps, then 100 cps for the last second -> {} ticks", report.ticks);
+        assert!(report.completed && !report.steady);
+        assert!((99..=103).contains(&report.ticks), "got {} ticks", report.ticks);
     }
 
     #[test]
