@@ -34,6 +34,10 @@ export interface Settings {
   gifts: string[];
   autostart: boolean;
   startMinimized: boolean;
+  /** Look for new versions by himself. */
+  autoUpdate: boolean;
+  /** The version he was the last time he was started. */
+  versionSeen: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -59,6 +63,8 @@ export const DEFAULT_SETTINGS: Settings = {
   gifts: [],
   autostart: false,
   startMinimized: false,
+  autoUpdate: true,
+  versionSeen: "",
 };
 
 export interface ClickerStats {
@@ -118,11 +124,26 @@ export interface RunReport {
   running: boolean;
   /** The run that's going on, or else the last one. */
   last: ClickerStats;
+  /** The shortcut that works right now, if any: another app may have the chosen one. */
+  hotkey: string | null;
+  /** Windows won't let him click where the mouse is. */
+  barred: boolean;
+  version: string;
+  /** He's just been updated. */
+  brandNew: boolean;
+  /** A newer version that's waiting. */
+  update: string | null;
 }
 
 /** Mirrors `Opening` in src-tauri/src/menu.rs: what the tray menu needs to know each time it opens. */
 export interface MenuOpening {
   settings: Settings;
+  /** The shortcut that works right now, if any. */
+  hotkey: string | null;
+  /** All he's met in this run is an app that Windows won't let him click in. */
+  barred: boolean;
+  /** A newer version is waiting. */
+  update: boolean;
   running: boolean;
   /** In the run that's going on. */
   clicks: number;

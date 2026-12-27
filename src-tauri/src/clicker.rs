@@ -8,7 +8,7 @@
 use serde::Serialize;
 use std::{
     sync::{
-        atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     thread,
@@ -25,6 +25,8 @@ use crate::{
 
 /// How often live stats are pushed to the UI.
 const STATS_EVERY: Duration = Duration::from_millis(150);
+/// How often to check whether Windows lets him click where the mouse is.
+const BOUNCER_EVERY: Duration = Duration::from_millis(100);
 /// For accuracy, the last bit of every wait is spent wide awake instead of sleeping. Being awake
 /// costs CPU, so it's only as long as this PC tends to oversleep, within these limits.
 const SPIN_LONGEST: Duration = Duration::from_micros(700);
@@ -229,9 +231,31 @@ struct Run {
 #[derive(Default)]
 pub struct Clicker {
     current: Arc<Mutex<Option<Run>>>,
+    /// Runs that aren't in the stats yet, also those already told to stop.
+    unfinished: Arc<AtomicUsize>,
+    /// The program under the mouse runs as administrator, so Windows would drop his clicks.
+    barred: Arc<AtomicBool>,
+    /// That happened at some point in this run.
+    was_barred: Arc<AtomicBool>,
 }
 
 impl Clicker {
+    pub fn was_barred(&self) -> bool {
+        self.was_barred.load(Ordering::Relaxed)
+    }
+
+    pub fn is_barred(&self) -> bool {
+        self.barred.load(Ordering::Relaxed)
+    }
+
+    /// Waits until every run is in the stats.
+    pub fn settle(&self, patience: Duration) {
+        let since = Instant::now();
+        while self.unfinished.load(Ordering::Acquire) > 0 && since.elapsed() < patience {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     pub fn is_running(&self) -> bool {
         self.current.lock().unwrap().is_some()
     }
@@ -262,10 +286,16 @@ impl Clicker {
         let speed = Arc::new(Speed::new(settings.interval_ms / 1000.0));
         let clicks = Arc::new(AtomicU64::new(0));
         let (run_speed, run_clicks) = (Arc::clone(&speed), Arc::clone(&clicks));
+        let (unfinished, barred, was_barred) = (Arc::clone(&self.unfinished), Arc::clone(&self.barred), Arc::clone(&self.was_barred));
+        unfinished.fetch_add(1, Ordering::Relaxed);
         thread::Builder::new()
             .name("glorp-clicker".into())
             .spawn(move || {
-                let completed = run(&app, &settings, &own_window, &run_active, run_speed, &run_clicks);
+                let over = Arc::new(AtomicBool::new(false));
+                watch_bouncer(&app, &over, &barred, &was_barred);
+                let completed = run(&app, &settings, &own_window, &run_active, run_speed, &run_clicks, &barred);
+                over.store(true, Ordering::Relaxed);
+                unfinished.fetch_sub(1, Ordering::Release);
                 // Only report "done" if nobody stopped us in the meantime.
                 if completed {
                     let mut current = slot.lock().unwrap();
@@ -296,8 +326,37 @@ impl Clicker {
     }
 }
 
+/// Keeps `barred` right until the run is `over`. A thread of its own, as looking can take a while.
+fn watch_bouncer(app: &AppHandle, over: &Arc<AtomicBool>, barred: &Arc<AtomicBool>, was_barred: &Arc<AtomicBool>) {
+    let (app, over, barred, was_barred) = (app.clone(), Arc::clone(over), Arc::clone(barred), Arc::clone(was_barred));
+    was_barred.store(false, Ordering::Relaxed);
+    let mut bouncer = input::Bouncer::default();
+    let tell = move |now: bool| {
+        if barred.swap(now, Ordering::Relaxed) != now {
+            was_barred.fetch_or(now, Ordering::Relaxed);
+            let _ = app.emit("barred", now);
+        }
+    };
+    tell(bouncer.bars_cursor());
+    thread::spawn(move || {
+        while !over.load(Ordering::Relaxed) {
+            thread::sleep(BOUNCER_EVERY);
+            tell(bouncer.bars_cursor());
+        }
+        tell(false);
+    });
+}
+
 /// Runs one clicking session. Returns true if it ended by itself (goal reached).
-fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicBool, speed: Arc<Speed>, count: &AtomicU64) -> bool {
+fn run(
+    app: &AppHandle,
+    s: &Settings,
+    own_window: &AtomicIsize,
+    active: &AtomicBool,
+    speed: Arc<Speed>,
+    count: &AtomicU64,
+    barred: &AtomicBool,
+) -> bool {
     let timer = input::HighResTimer::new();
     input::boost_current_thread();
     let cpu_before = input::process_cpu_time();
@@ -342,7 +401,8 @@ fn run(app: &AppHandle, s: &Settings, own_window: &AtomicIsize, active: &AtomicB
         }
         let t1 = Instant::now();
         // Safety: never click on Glorp's own window (e.g. the Start/Stop button).
-        let blocked = hold || input::cursor_over_own_window(own_window.load(Ordering::Relaxed));
+        // And no counting clicks that Windows won't let through.
+        let blocked = hold || barred.load(Ordering::Relaxed) || input::cursor_over_own_window(own_window.load(Ordering::Relaxed));
         let t2 = Instant::now();
         if !blocked {
             input::click(s.button, s.click_kind);

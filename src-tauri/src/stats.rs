@@ -1,10 +1,10 @@
 //! Lifetime statistics, saved next to the settings as stats.json.
 
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager};
 
-use crate::settings::MouseButton;
+use crate::{settings::MouseButton, store};
 
 /// How many days of per-day click history to keep.
 const DAILY_HISTORY_DAYS: usize = 60;
@@ -112,17 +112,20 @@ fn stats_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 pub fn load(app: &AppHandle) -> LifetimeStats {
-    stats_path(app)
-        .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    stats_path(app).and_then(|p| store::load(&p, store::parse)).unwrap_or_default()
 }
 
-pub fn save(app: &AppHandle, stats: &LifetimeStats) -> Result<(), String> {
+/// Saves the stats as they are by the time it's this one's turn.
+pub fn save(app: &AppHandle, stats: &Mutex<LifetimeStats>) -> Result<(), String> {
     let path = stats_path(app).ok_or("no config directory")?;
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let json = serde_json::to_string_pretty(stats).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())
+    store::save(&path, || serde_json::to_string_pretty(&*stats.lock().unwrap()).map_err(|e| e.to_string()))
+}
+
+/// Starts over. Whoever asks for that doesn't want the old ones back, so the backup goes too.
+pub fn reset(app: &AppHandle, stats: &Mutex<LifetimeStats>) -> Result<LifetimeStats, String> {
+    let path = stats_path(app).ok_or("no config directory")?;
+    let fresh = LifetimeStats::default();
+    *stats.lock().unwrap() = fresh.clone();
+    store::save_for_good(&path, &serde_json::to_string_pretty(&fresh).map_err(|e| e.to_string())?)?;
+    Ok(fresh)
 }

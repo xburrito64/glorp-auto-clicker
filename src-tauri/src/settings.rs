@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
+
+use crate::store;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -66,6 +68,10 @@ pub struct Settings {
     pub gifts: Vec<String>,
     pub autostart: bool,
     pub start_minimized: bool,
+    /// Look for new versions by himself.
+    pub auto_update: bool,
+    /// The version he was the last time he was started.
+    pub version_seen: String,
 }
 
 impl Default for Settings {
@@ -93,6 +99,8 @@ impl Default for Settings {
             gifts: Vec::new(),
             autostart: false,
             start_minimized: false,
+            auto_update: true,
+            version_seen: String::new(),
         }
     }
 }
@@ -132,21 +140,14 @@ fn settings_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("settings.json"))
 }
 
-pub fn load(app: &AppHandle) -> Settings {
-    settings_path(app)
-        .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|s| parse(&s))
-        .unwrap_or_default()
-        .sanitized()
+/// `None` for someone new.
+pub fn load(app: &AppHandle) -> Option<Settings> {
+    settings_path(app).and_then(|p| store::load(&p, parse)).map(Settings::sanitized)
 }
 
 pub fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     let path = settings_path(app).ok_or("no config directory")?;
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())
+    store::save(&path, || serde_json::to_string_pretty(settings).map_err(|e| e.to_string()))
 }
 
 #[cfg(test)]

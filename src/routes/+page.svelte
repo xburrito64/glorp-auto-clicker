@@ -48,6 +48,10 @@
   let clockTimer: ReturnType<typeof setInterval> | undefined;
 
   let cps = $state(0);
+  /** The shortcut that works right now: normally the chosen one, but another app may have that. */
+  let listening = $state<string | null>(DEFAULT_SETTINGS.hotkey);
+  /** The app under the mouse only takes clicks from an administrator. */
+  let barred = $state(false);
 
   // ---------------------------------------------------------------- what he's wearing
 
@@ -139,6 +143,7 @@
   });
 
   function answer(yes: boolean) {
+    if (offering) return answerOffer(yes);
     asking = false;
     settings.seasonsAsked = true;
     if (!yes) {
@@ -148,6 +153,74 @@
     settings.seasonSeen = seasonKey(calendar, place.lat);
     settings.followSeasons = true;
     settings.specialDays = true;
+  }
+
+  // ---- a new version: he asks, and then cousin Blorp beams him up and brings the new one down
+  const TRAVEL_MS = 2300;
+  const OFFER_AGAIN_MS = 24 * 3_600_000;
+  const NEWS = L("psst… there's a new me! wanna see?", F("shiny", "open", { blush: 1 }));
+  let version = $state("");
+  /** The newer version that's waiting. */
+  let update = $state<string | null>(null);
+  let offering = $state(false);
+  let offerAt = 0;
+  let travel = $state<"up" | "gone" | "down" | "back" | null>(null);
+  let percent = $state(0);
+
+  function offerLater(ms: number) {
+    offering = false;
+    offerAt = Date.now() + ms;
+    keep("offerAt", offerAt);
+  }
+
+  function answerOffer(yes: boolean) {
+    offerLater(OFFER_AGAIN_MS);
+    if (yes) becomeNew();
+    else react({ text: "okay! the new me waits in my tab", face: F("happy", "cat", { anim: "nod" }), ms: 3000 });
+  }
+
+  async function becomeNew() {
+    if (travel || running || countdown > 0) return;
+    offerLater(OFFER_AGAIN_MS);
+    flash = null;
+    percent = 0;
+    travel = "up";
+    const beamed = new Promise((done) => setTimeout(done, TRAVEL_MS));
+    // If it works, this never comes back: he's started again as the new one.
+    const busy = await api.installUpdate().then(() => false, () => running);
+    await beamed;
+    await comeDown("back");
+    if (!running) react({ text: busy ? "you were clicking! i'll change later" : "the new me didn't work out. i'll try again later!", face: F("teary", "wavy", { brows: "worried" }), ms: 4200 });
+  }
+
+  function comeDown(way: "down" | "back") {
+    travel = way;
+    return new Promise<void>((done) =>
+      setTimeout(() => {
+        travel = null;
+        done();
+      }, TRAVEL_MS),
+    );
+  }
+
+  async function lookForUpdate(): Promise<"new" | "newest" | "failed"> {
+    try {
+      update = await api.checkUpdate();
+      return update ? "new" : "newest";
+    } catch {
+      return "failed";
+    }
+  }
+
+  // ---- another app has his shortcut
+  function tellAboutHotkey() {
+    if (listening === settings.hotkey || running) return;
+    const taken = prettyHotkey(settings.hotkey);
+    react({
+      text: listening ? `another app took ${taken}! use ${prettyHotkey(listening)} for now` : `another app took ${taken}! pick me a new one in my tab?`,
+      face: F("teary", "wavy", { brows: "worried" }),
+      ms: 6000,
+    });
   }
 
   function tryOn(day: SpecialDay | null) {
@@ -191,7 +264,7 @@
   }
 
   const ctx = (): LineContext => ({
-    hotkey: prettyHotkey(settings.hotkey),
+    hotkey: prettyHotkey(listening ?? settings.hotkey),
     cps,
     clicks,
     total: lifetime.totalClicks,
@@ -246,16 +319,19 @@
   const expression = $derived.by<Expression | null>(() => {
     if (countdown > 0) return null;
     if (flash) return flash.face;
+    if (running && barred) return F("teary", "wavy", { brows: "worried" });
     if (running && hovering && settings.positionMode === "cursor") return F("wide", "o", { fx: ["question"] });
     if (running && runLine) return runLine.face;
     if (newYearIn > 0 && !running) return F("star", "open", { fx: ["sparkles"] });
+    if (offering && !running) return NEWS.face;
     if (asking && !running) return QUESTION.face;
     return null;
   });
 
-  const hotkeyLabel = $derived(prettyHotkey(settings.hotkey));
+  const hotkeyLabel = $derived(listening && prettyHotkey(listening));
 
   const speech = $derived.by(() => {
+    if (travel) return percent > 0 ? `fetching the new me… ${percent}%` : "fetching the new me…";
     if (countdown > 0) {
       if (countdown === 3) return "3… get ready!";
       if (countdown === 2) return settings.positionMode === "cursor" ? "2… point me at the spot!" : "2…";
@@ -263,12 +339,14 @@
     }
     if (newYearIn > 0 && !running) return `${newYearIn}…`;
     if (flash) return flash.text;
+    if (running && barred) return "windows won't let me click in that app. start me as administrator too?";
     if (running && hovering && settings.positionMode === "cursor") return "move off my window to glorp!";
     if (running && runLine) return lineText(runLine, ctx());
     if (running) return "glorp glorp!";
+    if (offering) return lineText(NEWS, ctx());
     if (asking) return lineText(QUESTION, ctx());
     if (mood === "sleepy") return "zzz… glorp…";
-    return `press ${hotkeyLabel} and i'll glorp!`;
+    return hotkeyLabel ? `press ${hotkeyLabel} and i'll glorp!` : "press the big button and i'll glorp!";
   });
 
   const remaining = $derived.by(() => {
@@ -344,6 +422,10 @@
 
   // ---------------------------------------------------------------- start / stop
 
+  /** He says it once each time the page is new; his tab keeps saying it. */
+  let toldHotkey = false;
+  let recordingHotkey = $state(false);
+
   let countdownTimer: ReturnType<typeof setInterval> | undefined;
 
   function cancelCountdown() {
@@ -352,6 +434,7 @@
   }
 
   async function onMainButton() {
+    if (travel) return;
     if (running) {
       await api.stop();
       return;
@@ -439,6 +522,20 @@
         if (hit && document.hidden) missedParty = hit;
         else if (hit) setTimeout(() => party(hit), 3000);
       }),
+      on("hotkey", (now) => {
+        const before = listening;
+        listening = now;
+        // Still being typed in, or it was him who changed it.
+        if (!loaded || recordingHotkey) return;
+        if (now !== settings.hotkey) tellAboutHotkey();
+        else if (before !== now && !running) react({ text: `i got ${prettyHotkey(now)} back!`, face: F("star", "grin", { anim: "hop", fx: ["sparkles"] }) });
+      }),
+      on("barred", (now) => (barred = now)),
+      on("update-found", (v) => {
+        update = v;
+        if (!v) offering = false;
+      }),
+      on("update-progress", (p) => (percent = p.percent)),
       on("speed-changed", (ms) => (settings.intervalMs = ms)),
       on("pokes", (n) => (lifetime.pokes = n)),
       on("pick-result", (p) => {
@@ -463,6 +560,12 @@
         clicks = run.running ? 0 : run.last.clicks;
         avgCps = run.running ? 0 : run.last.avgCps;
         if (run.running) runBegins(Date.now());
+        listening = run.hotkey;
+        barred = run.barred;
+        version = run.version;
+        update = run.update;
+        offerAt = recall("offerAt", 0);
+        if (run.brandNew) travel = "gone";
         tab = recall("tab", tab);
         tryingOn = SPECIAL_DAYS.find((d) => d.id === recall<string>("tryingOn", "")) ?? null;
         pretend = recall("pretend", pretend);
@@ -480,7 +583,14 @@
       loaded = true;
       // Let the first frame paint before showing the window.
       requestAnimationFrame(() => requestAnimationFrame(() => api.ready()));
-      setTimeout(() => {
+      setTimeout(async () => {
+        if (travel) {
+          await comeDown("down");
+          greeted = true;
+          react({ text: `tadaa! i'm the new me, ${version}!`, face: F("star", "scream", { anim: "spin", fx: ["sparkles"] }), ms: 4200 });
+          welcomeSeason();
+          return;
+        }
         if (document.hidden) return;
         const before = recall<Left | null>("left", null);
         if (!before) return greet();
@@ -531,13 +641,18 @@
         react(sorry);
         return;
       }
-      const busy = running || countdown > 0 || picking || flash || sleepy || asking || newYearIn > 0 || document.hidden;
+      if (listening !== settings.hotkey && !toldHotkey && !flash && !travel && !document.hidden) {
+        toldHotkey = true;
+        tellAboutHotkey();
+      }
+      if (update && !offering && now > offerAt && !(running || countdown > 0 || picking || flash || asking || travel || newYearIn > 0)) offering = true;
+      const busy = running || countdown > 0 || picking || flash || sleepy || asking || offering || travel || newYearIn > 0 || document.hidden;
       if (!busy && now > nextIdleAt) react(brain.pick("idle", lines.idle));
     };
     let tick = setInterval(heartbeat, 1000);
 
     const comeBack = (left: Left) => {
-      if (running) return;
+      if (running || travel) return;
       const away = lifetime.totalClicks - left.total;
       if (missedParty) party(missedParty);
       else if (away > 0) react(brain.pick("workedAway", lines.workedAway), { away });
@@ -613,7 +728,9 @@
     {theme}
     phase={look.phase}
     {special}
-    asking={asking && !running && countdown === 0}
+    asking={(asking || offering) && !flash && !running && countdown === 0 && !travel}
+    answers={offering ? ["yes please!", "not now"] : ["yes please!", "no thanks"]}
+    {travel}
     {mood}
     {cps}
     {speech}
@@ -649,7 +766,7 @@
         {#if running}Stop glorping{:else if countdown > 0}Starting… (tap to cancel){:else}Start glorping{/if}
       </span>
       <span class="go-keys">
-        {#each hotkeyParts(settings.hotkey) as k, i (i)}<kbd>{k}</kbd>{/each}
+        {#each listening ? hotkeyParts(listening) : [] as k, i (i)}<kbd>{k}</kbd>{/each}
       </span>
     </button>
 
@@ -688,7 +805,7 @@
         {:else if tab === "stats"}
           <StatsPanel stats={lifetime} onreset={async () => (lifetime = await api.resetStats())} />
         {:else}
-          <GlorpPanel bind:settings {theme} {phase} {calendar} lat={place.lat} wearing={special} {tryingOn} ontry={tryOn} onhotkey={changeHotkey} onquit={() => api.quit()} />
+          <GlorpPanel bind:settings {theme} {phase} {calendar} lat={place.lat} wearing={special} {tryingOn} ontry={tryOn} onhotkey={changeHotkey} bind:recordingHotkey {listening} {version} {update} canUpdate={!running && countdown === 0 && !travel} onlook={lookForUpdate} onupdate={becomeNew} onquit={() => api.quit()} />
         {/if}
       </div>
     {/key}

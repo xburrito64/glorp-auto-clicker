@@ -15,19 +15,13 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::{
+    fit::{self, Area, MENU},
     input,
     settings::{PositionMode, Settings},
     AppState,
 };
 
 const LABEL: &str = "menu";
-/// The window, in the page's own units. Most of it is see-through room for Glorp's head and the
-/// shadow; the page fills it from the bottom up.
-const SIZE: (f64, f64) = (304.0, 420.0);
-/// See-through rim below the menu, for its shadow. (Same number as in the page.)
-const RIM: f64 = 22.0;
-/// Between the menu and the icon.
-const GAP: f64 = 4.0;
 /// How long the page takes to melt back into the tray.
 const LEAVING: Duration = Duration::from_millis(260);
 /// How long it stays ready for the next right-click before it's let go.
@@ -124,7 +118,13 @@ impl TrayMenu {
 #[serde(rename_all = "camelCase")]
 struct Opening {
     settings: Settings,
+    /// The shortcut that works right now, if any.
+    hotkey: Option<String>,
     running: bool,
+    /// He's met an app in this run that Windows won't let him click in.
+    barred: bool,
+    /// A newer version is waiting.
+    update: bool,
     /// In the run that's going on.
     clicks: u64,
     today: u64,
@@ -202,7 +202,7 @@ fn create(app: &AppHandle) {
         let flags = app.config().app.windows.first().and_then(|w| w.additional_browser_args.clone()).unwrap_or_default();
         let made = WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("menu".into()))
             .title("Glorp")
-            .inner_size(SIZE.0, SIZE.1)
+            .inner_size(MENU.0, MENU.1)
             .decorations(false)
             .transparent(true)
             .shadow(false)
@@ -245,7 +245,10 @@ fn appear(app: &AppHandle) {
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     let opening = Opening {
         settings: state.settings.lock().unwrap().clone(),
+        hotkey: state.listening.lock().unwrap().clone(),
         running: clicks.is_some(),
+        barred: state.clicker.was_barred(),
+        update: app.state::<crate::Updates>().waiting().is_some(),
         clicks: clicks.unwrap_or(0),
         today: state.stats.lock().unwrap().daily.get(&today).copied().unwrap_or(0) + clicks.unwrap_or(0),
         count: menu.count.load(Ordering::Relaxed),
@@ -268,29 +271,21 @@ fn appear(app: &AppHandle) {
     watch(app, menu.turn.load(Ordering::Relaxed), guest);
 }
 
-/// Puts the window above the icon (below it if there's no room), all of it on the same screen.
+/// Puts the window at the icon. Gives where that is from the window's left edge, and whether it hangs below.
 fn place(app: &AppHandle, window: &WebviewWindow, icon: Spot) -> (f64, bool) {
     let Spot(x, y, w, h) = icon;
-    let middle = x + w / 2.0;
-    let Some(screen) = app.monitor_from_point(middle, y + h / 2.0).ok().flatten() else {
-        return (SIZE.0 / 2.0, false);
+    let Some(screen) = app.monitor_from_point(x + w / 2.0, y + h / 2.0).ok().flatten() else {
+        return (MENU.0 / 2.0, false);
     };
-    let scale = screen.scale_factor();
     let (at, size) = (screen.position(), screen.size());
-    let (left, top) = (at.x as f64, at.y as f64);
-    let (right, bottom) = (left + size.width as f64, top + size.height as f64);
-    let (width, height) = (SIZE.0 * scale, SIZE.1 * scale);
-    let (rim, gap) = (RIM * scale, GAP * scale);
-    let above = y - gap + rim - height;
-    let below = above < top;
-    // Only the see-through rim may stick out at the sides.
-    let wx = (middle - width / 2.0).clamp(left - rim / 2.0, (right + rim / 2.0 - width).max(left));
-    let wy = if below { (y + h + gap).min(bottom - height + rim) } else { above };
-    let _ = window.set_size(PhysicalSize::new(width.round() as u32, height.round() as u32));
-    let _ = window.set_position(PhysicalPosition::new(wx.round() as i32, wy.round() as i32));
+    let area = Area { x: at.x as f64, y: at.y as f64, w: size.width as f64, h: size.height as f64 };
+    let (to, icon_x, below) = fit::menu(Area { x, y, w, h }, area, screen.scale_factor());
+    let size = PhysicalSize::new(to.w as u32, to.h as u32);
+    let _ = window.set_size(size);
+    let _ = window.set_position(PhysicalPosition::new(to.x as i32, to.y as i32));
     // Moving to a screen with another scale makes Windows resize it on the way.
-    let _ = window.set_size(PhysicalSize::new(width.round() as u32, height.round() as u32));
-    ((middle - wx) / scale, below)
+    let _ = window.set_size(size);
+    (icon_x, below)
 }
 
 /// Closes the menu as soon as someone clicks anywhere else or goes to another window.

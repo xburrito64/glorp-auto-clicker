@@ -10,12 +10,13 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, FILETIME, HANDLE, HWND, POINT, RECT},
+    Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED, FILETIME, HANDLE, HWND, POINT, RECT},
     Media::{timeBeginPeriod, timeEndPeriod},
+    Security::{GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel, TOKEN_MANDATORY_LABEL, TOKEN_QUERY},
     System::Threading::{
-        CreateWaitableTimerExW, GetCurrentProcess, GetCurrentThread, GetProcessTimes,
+        CreateWaitableTimerExW, GetCurrentProcess, GetCurrentThread, GetProcessTimes, OpenProcess, OpenProcessToken,
         ProcessPowerThrottling, SetProcessInformation, SetThreadPriority, SetWaitableTimer,
-        WaitForSingleObject, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+        WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
         PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
         PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
         THREAD_PRIORITY_HIGHEST, TIMER_ALL_ACCESS,
@@ -28,7 +29,7 @@ use windows_sys::Win32::{
             VK_DOWN, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_UP,
         },
         WindowsAndMessaging::{
-            GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
+            GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
             SetCursorPos, SetWindowLongPtrW, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
         },
     },
@@ -130,6 +131,78 @@ fn window_at_cursor() -> String {
         GetClassNameW(root, name.as_mut_ptr(), name.len() as i32)
     };
     String::from_utf16_lossy(&name[..len.max(0) as usize])
+}
+
+/// Windows' own ranking of programs: 0x2000 is a normal one, 0x3000 one that runs as administrator.
+fn rank(process: HANDLE) -> Result<u32, u32> {
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
+            return Err(GetLastError());
+        }
+        // Room for the label and what it points to; as u64 so it's lined up right.
+        let mut room = [0u64; 16];
+        let mut used = 0;
+        let ok = GetTokenInformation(token, TokenIntegrityLevel, room.as_mut_ptr().cast(), size_of_val(&room) as u32, &mut used);
+        let error = GetLastError();
+        CloseHandle(token);
+        if ok == 0 {
+            return Err(error);
+        }
+        let sid = (*room.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+        let last = (*GetSidSubAuthorityCount(sid)).saturating_sub(1);
+        Ok(*GetSidSubAuthority(sid, last as u32))
+    }
+}
+
+/// True if this program ranks above us. Windows silently drops clicks sent to those.
+fn ranks_above_us(pid: u32) -> bool {
+    const ADMIN: u32 = 0x3000;
+    unsafe {
+        let Ok(ours) = rank(GetCurrentProcess()) else { return false };
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return false;
+        }
+        let theirs = rank(process);
+        CloseHandle(process);
+        match theirs {
+            Ok(theirs) => theirs > ours,
+            // Not even allowed to ask.
+            Err(e) => e == ERROR_ACCESS_DENIED && ours < ADMIN,
+        }
+    }
+}
+
+/// Finds out whether clicks at the cursor would be dropped. Not for the clicking itself: this can
+/// wait for other programs (see above).
+#[derive(Default)]
+pub struct Bouncer {
+    /// The last program looked at, and the answer: that never changes while it runs.
+    known: Option<(u32, bool)>,
+}
+
+impl Bouncer {
+    pub fn bars_cursor(&mut self) -> bool {
+        let (x, y) = cursor_pos();
+        self.bars(unsafe { WindowFromPoint(POINT { x, y }) })
+    }
+
+    fn bars(&mut self, window: HWND) -> bool {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(window, &mut pid) };
+        if pid == 0 {
+            return false;
+        }
+        match self.known {
+            Some((known, answer)) if known == pid => answer,
+            _ => {
+                let answer = ranks_above_us(pid);
+                self.known = Some((pid, answer));
+                answer
+            }
+        }
+    }
 }
 
 /// The window that has the keyboard.
@@ -348,6 +421,31 @@ pub fn boost_current_thread() {
 mod tests {
     use super::*;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_MOVE;
+
+    /// Lists which open windows would drop his clicks. To see for yourself:
+    /// `cargo test --lib admin_windows -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn admin_windows() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW};
+        unsafe extern "system" fn each(w: HWND, _: isize) -> i32 {
+            let mut title = [0u16; 60];
+            let len = unsafe { GetWindowTextW(w, title.as_mut_ptr(), 60) };
+            if len > 0 && unsafe { IsWindowVisible(w) } != 0 {
+                let barred = Bouncer::default().bars(w);
+                println!("{} {}", if barred { "BARRED" } else { "  ok  " }, String::from_utf16_lossy(&title[..len as usize]));
+            }
+            1
+        }
+        println!("our rank: {:#x}", rank(unsafe { GetCurrentProcess() }).unwrap());
+        unsafe { EnumWindows(Some(each), 0) };
+    }
+
+    #[test]
+    fn nobody_ranks_above_themselves() {
+        assert!(rank(unsafe { GetCurrentProcess() }).unwrap() >= 0x1000);
+        assert!(!ranks_above_us(std::process::id()));
+    }
 
     fn time_it(name: &str, n: u32, mut f: impl FnMut()) {
         let mut worst = Duration::ZERO;

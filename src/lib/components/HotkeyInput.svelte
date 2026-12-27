@@ -5,13 +5,14 @@
   let {
     value,
     onchange,
+    recording = $bindable(false),
   }: {
     value: string;
+    recording?: boolean;
     /** Should apply the hotkey and return an error message if it couldn't be used. */
     onchange: (accel: string) => Promise<string | null>;
   } = $props();
 
-  let recording = $state(false);
   let error = $state<string | null>(null);
   let btn: HTMLButtonElement;
 
@@ -24,8 +25,8 @@
 
   async function end() {
     if (!recording) return;
-    recording = false;
     await api.suspendHotkey(false).catch(() => {});
+    recording = false;
   }
 
   async function onkeydown(e: KeyboardEvent) {

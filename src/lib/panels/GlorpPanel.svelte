@@ -6,6 +6,7 @@
   import { themes, themeVars, type Theme } from "$lib/themes";
   import { SPECIAL_DAYS, daysUntil, nextDates, nextSeason, type SpecialDay } from "$lib/seasons/calendar";
   import type { Phase } from "$lib/seasons/sky";
+  import { prettyHotkey } from "$lib/hotkeys";
   import type { Settings } from "$lib/types";
 
   let {
@@ -18,6 +19,13 @@
     tryingOn,
     ontry,
     onhotkey,
+    recordingHotkey = $bindable(),
+    listening,
+    version,
+    update,
+    canUpdate,
+    onlook,
+    onupdate,
     onquit,
   }: {
     settings: Settings;
@@ -30,6 +38,15 @@
     tryingOn: SpecialDay | null;
     ontry: (day: SpecialDay | null) => void;
     onhotkey: (accel: string) => Promise<string | null>;
+    recordingHotkey: boolean;
+    /** The shortcut that works right now, if any. */
+    listening: string | null;
+    version: string;
+    /** The newer version that's waiting. */
+    update: string | null;
+    canUpdate: boolean;
+    onlook: () => Promise<"new" | "newest" | "failed">;
+    onupdate: () => void;
     onquit: () => void;
   } = $props();
 
@@ -37,6 +54,23 @@
     Object.entries(vars)
       .map(([k, v]) => `--${k}:${v}`)
       .join(";");
+
+  let looked = $state<"looking" | "new" | "newest" | "failed" | null>(null);
+  async function look() {
+    looked = "looking";
+    looked = await onlook();
+  }
+  const news = $derived(
+    update
+      ? `Version ${update} is here!`
+      : looked === "looking"
+        ? "Looking around…"
+        : looked === "newest"
+          ? "This is the newest one there is"
+          : looked === "failed"
+            ? "Couldn't look. No internet?"
+            : "",
+  );
 
   /** Picking a look yourself always wins over the seasons. */
   function pick(id: string) {
@@ -60,7 +94,13 @@
 </script>
 
 <Card title="Start / stop hotkey" icon="keyboard" hint="Works anywhere, even while Glorp naps in the tray.">
-  <HotkeyInput value={settings.hotkey} onchange={onhotkey} />
+  <HotkeyInput value={settings.hotkey} onchange={onhotkey} bind:recording={recordingHotkey} />
+  {#if listening !== settings.hotkey && !recordingHotkey}
+    <p class="taken">
+      Another app is using {prettyHotkey(settings.hotkey)} right now.
+      {listening ? `Until it's free again, use ${prettyHotkey(listening)}.` : "Pick another one, or only the buttons will work."}
+    </p>
+  {/if}
 </Card>
 
 <Card title="Theme" icon="palette">
@@ -114,6 +154,18 @@
 <Card title="Startup" icon="power">
   <Toggle bind:checked={settings.autostart} label="Start with Windows" hint="Glorp wakes up when your PC does" />
   <Toggle bind:checked={settings.startMinimized} label="Start hidden in tray" hint="Skip the window, just the tray icon" />
+</Card>
+
+<Card title="Updates" icon="repeat">
+  <div class="version">
+    <span class="now"><b>Glorp {version}</b>{#if news}<small class:fresh={!!update}>{news}</small>{/if}</span>
+    {#if update}
+      <button type="button" class="act" disabled={!canUpdate} onclick={onupdate}>Update me!</button>
+    {:else}
+      <button type="button" class="act quiet" disabled={looked === "looking"} onclick={look}>Look for a new one</button>
+    {/if}
+  </div>
+  <Toggle bind:checked={settings.autoUpdate} label="Look for new versions" hint="Now and then, and he always asks before changing" />
 </Card>
 
 <div class="footer">
@@ -181,6 +233,59 @@
     margin-top: -5px;
     font-size: 11.5px;
     color: var(--text-soft);
+  }
+  .taken {
+    margin: 10px 4px 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: color-mix(in srgb, var(--stop) 60%, var(--text));
+  }
+  .version {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 40px;
+    margin: 0 4px 6px;
+  }
+  .now {
+    display: flex;
+    flex-direction: column;
+    font-size: 14px;
+    color: var(--text);
+  }
+  .now small {
+    font-size: 12.5px;
+    color: var(--text-soft);
+  }
+  .now .fresh {
+    color: var(--primary-2);
+    font-weight: 700;
+  }
+  .act {
+    flex: none;
+    font: inherit;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 13px;
+    border: 0;
+    border-radius: 999px;
+    padding: 8px 15px;
+    cursor: pointer;
+    color: var(--primary-text);
+    background: linear-gradient(180deg, var(--primary), var(--primary-2));
+    transition: transform 0.12s, opacity 0.2s;
+  }
+  .act.quiet {
+    color: var(--text);
+    background: var(--surface-3);
+  }
+  .act:active {
+    transform: scale(0.95);
+  }
+  .act:disabled {
+    opacity: 0.55;
+    cursor: default;
   }
   .switch {
     margin: 10px 4px 0;

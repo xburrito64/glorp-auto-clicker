@@ -1,6 +1,6 @@
 {
   "name": "glorp-clicker",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "description": "A cute auto clicker starring Glorp",
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "test": "node scripts/check-seasons.mjs",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "tauri": "tauri",
+    "release": "node scripts/release.mjs",
     "icons": "node scripts/make-icons.mjs && tauri icon src-tauri/icons/app-icon-source.png"
   },
   "license": "Unlicense",

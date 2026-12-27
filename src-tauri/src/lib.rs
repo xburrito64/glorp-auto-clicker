@@ -1,9 +1,12 @@
 mod clicker;
 mod covered;
+mod fit;
 mod input;
 mod menu;
 mod settings;
 mod stats;
+mod store;
+mod update;
 
 use serde::Serialize;
 use std::{
@@ -17,15 +20,17 @@ use std::{
 use tauri::{
     image::Image,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use clicker::{Clicker, LiveStats};
+use fit::Area;
 use menu::TrayMenu;
 use settings::Settings;
 use stats::{LifetimeStats, Session};
+use update::Updates;
 
 const TRAY_ID: &str = "glorp-tray";
 const AUTOSTART_FLAG: &str = "--minimized";
@@ -36,6 +41,10 @@ const NAP_BEFORE_LEAVING: Duration = Duration::from_secs(60);
 const TIDY_EVERY: Duration = Duration::from_secs(30);
 /// How often to check whether another window hides him; also how soon he moves again once it's gone.
 const PEEK_EVERY: Duration = Duration::from_millis(100);
+/// The shortcut everyone starts with, and the stand-in while another app has the chosen one.
+const SPARE_HOTKEY: &str = "F6";
+/// How often to check whether that other app is done with it.
+const HOTKEY_AGAIN: Duration = Duration::from_secs(15);
 const TRAY_IDLE: &[u8] = include_bytes!("../icons/tray-idle.png");
 const TRAY_ACTIVE: &[u8] = include_bytes!("../icons/tray-active.png");
 
@@ -62,6 +71,12 @@ struct AppState {
     /// Tells the page whether it's still the same Glorp it remembers things from.
     life: String,
     last_run: Mutex<LiveStats>,
+    /// The shortcut that really works right now: normally the chosen one.
+    listening: Mutex<Option<String>>,
+    /// Waiting for another app to let go of the chosen one.
+    hoping: AtomicBool,
+    /// This is the first start of a new version, and he hasn't told anyone yet.
+    brand_new: AtomicBool,
 }
 
 #[derive(Clone, Serialize)]
@@ -91,7 +106,7 @@ pub(crate) fn record_session(app: &AppHandle, session: Session) {
         stats.record(&session);
         stats.clone()
     };
-    let _ = stats::save(app, &snapshot);
+    let _ = stats::save(app, &state.stats);
     let _ = app.emit("stats-updated", snapshot);
 }
 
@@ -155,6 +170,7 @@ fn create_window(app: &AppHandle) {
         if let Ok(window) = &made {
             let handle = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
             state.window_handle.store(handle, Ordering::Relaxed);
+            fit_to_screen(window);
             watch_window(&app, window);
             watch_cover(&app, handle);
         }
@@ -172,6 +188,21 @@ fn create_window(app: &AppHandle) {
             thread::sleep(TIDY_EVERY);
         }
     });
+}
+
+/// Makes sure all of him is on screen: many laptops are too low for the full window. What doesn't
+/// fit can be scrolled to.
+fn fit_to_screen(window: &WebviewWindow) {
+    let (Ok(Some(screen)), Ok(size), Ok(at)) = (window.current_monitor(), window.inner_size(), window.outer_position()) else {
+        return;
+    };
+    let room = screen.work_area();
+    let now = Area { x: at.x as f64, y: at.y as f64, w: size.width as f64, h: size.height as f64 };
+    let room = Area { x: room.position.x as f64, y: room.position.y as f64, w: room.size.width as f64, h: room.size.height as f64 };
+    if let Some(to) = fit::main_window(now, room, screen.scale_factor()) {
+        let _ = window.set_size(PhysicalSize::new(to.w as u32, to.h as u32));
+        let _ = window.set_position(PhysicalPosition::new(to.x as i32, to.y as i32));
+    }
 }
 
 fn watch_window(app: &AppHandle, window: &WebviewWindow) {
@@ -308,6 +339,8 @@ fn show_main(app: &AppHandle) {
         set_ui_awake(app, true);
         let _ = w.show();
         let _ = w.unminimize();
+        // The screens may have changed since.
+        fit_to_screen(&w);
         let _ = w.set_focus();
         state.showing.store(false, Ordering::Relaxed);
         sync_ui_awake(app);
@@ -364,6 +397,64 @@ fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
         .map_err(|_| format!("{} is already used by another app", pretty_hotkey(hotkey)))
 }
 
+/// Listens for the chosen shortcut. If another app has it, the spare one stands in, he says so, and
+/// takes the right one back as soon as it's free.
+fn listen_for_hotkey(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let wanted = state.settings.lock().unwrap().hotkey.clone();
+    let works = [wanted.as_str(), SPARE_HOTKEY].into_iter().find(|k| register_hotkey(app, k).is_ok()).map(String::from);
+    let hopeful = works.as_ref() != Some(&wanted);
+    now_listening(app, works);
+    if !hopeful || state.hoping.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        let state = app.state::<AppState>();
+        loop {
+            thread::sleep(HOTKEY_AGAIN);
+            let wanted = state.settings.lock().unwrap().hotkey.clone();
+            let current = state.listening.lock().unwrap().clone();
+            if current.as_ref() == Some(&wanted) {
+                break;
+            }
+            // Not while the stand-in may be needed any moment to stop him.
+            if state.clicker.is_running() || state.hotkey_suspended.load(Ordering::Relaxed) {
+                continue;
+            }
+            let keys = app.global_shortcut();
+            let Ok(shortcut) = wanted.parse::<Shortcut>() else { break };
+            if keys.register(shortcut).is_ok() {
+                if let Some(Ok(spare)) = current.map(|k| k.parse::<Shortcut>()) {
+                    let _ = keys.unregister(spare);
+                }
+                now_listening(&app, Some(wanted));
+                break;
+            }
+        }
+        state.hoping.store(false, Ordering::Relaxed);
+    });
+}
+
+fn now_listening(app: &AppHandle, hotkey: Option<String>) {
+    let news = {
+        let state = app.state::<AppState>();
+        let mut listening = state.listening.lock().unwrap();
+        let news = *listening != hotkey;
+        *listening = hotkey.clone();
+        news
+    };
+    if news {
+        let _ = app.emit("hotkey", hotkey);
+    }
+}
+
+/// Stops, and waits until that run is in the stats.
+fn finish_clicking(app: &AppHandle) {
+    stop(app);
+    app.state::<AppState>().clicker.settle(Duration::from_secs(2));
+}
+
 // ---------------------------------------------------------------- commands
 
 #[tauri::command]
@@ -380,9 +471,10 @@ fn update_settings(app: AppHandle, settings: Settings) -> Result<Settings, Strin
     if new.hotkey != old.hotkey {
         if let Err(e) = register_hotkey(&app, &new.hotkey) {
             // Put the old hotkey back so the user is never left without one.
-            let _ = register_hotkey(&app, &old.hotkey);
+            listen_for_hotkey(&app);
             return Err(e);
         }
+        now_listening(&app, Some(new.hotkey.clone()));
     }
     if new.autostart != old.autostart {
         let al = app.autolaunch();
@@ -416,15 +508,28 @@ struct RunReport {
     running: bool,
     /// The run that's going on, or else the last one.
     last: LiveStats,
+    /// The shortcut that works right now, if any.
+    hotkey: Option<String>,
+    barred: bool,
+    version: String,
+    /// He's just been updated. Only true the first time someone asks.
+    brand_new: bool,
+    /// A newer version that's waiting.
+    update: Option<String>,
 }
 
 /// What a freshly opened page needs to know about the clicking so far.
 #[tauri::command]
-fn get_run(state: tauri::State<AppState>) -> RunReport {
+fn get_run(app: AppHandle, state: tauri::State<AppState>) -> RunReport {
     RunReport {
         life: state.life.clone(),
         running: state.clicker.is_running(),
         last: state.last_run.lock().unwrap().clone(),
+        hotkey: state.listening.lock().unwrap().clone(),
+        barred: state.clicker.is_barred(),
+        version: app.package_info().version.to_string(),
+        brand_new: state.brand_new.swap(false, Ordering::Relaxed),
+        update: app.state::<Updates>().waiting(),
     }
 }
 
@@ -438,8 +543,8 @@ fn suspend_hotkey(app: AppHandle, suspend: bool) -> Result<(), String> {
             .unregister_all()
             .map_err(|e| e.to_string())
     } else {
-        let hotkey = state.settings.lock().unwrap().hotkey.clone();
-        register_hotkey(&app, &hotkey)
+        listen_for_hotkey(&app);
+        Ok(())
     }
 }
 
@@ -470,23 +575,19 @@ fn get_stats(state: tauri::State<AppState>) -> LifetimeStats {
 
 #[tauri::command]
 fn reset_stats(app: AppHandle) -> Result<LifetimeStats, String> {
-    let fresh = LifetimeStats::default();
-    *app.state::<AppState>().stats.lock().unwrap() = fresh.clone();
-    stats::save(&app, &fresh)?;
-    Ok(fresh)
+    stats::reset(&app, &app.state::<AppState>().stats)
 }
 
 /// Someone poked Glorp. This is important data.
-#[tauri::command]
+#[tauri::command(async)]
 fn record_poke(app: AppHandle) -> u64 {
     let state = app.state::<AppState>();
-    let snapshot = {
+    let pokes = {
         let mut stats = state.stats.lock().unwrap();
         stats.pokes += 1;
-        stats.clone()
+        stats.pokes
     };
-    let _ = stats::save(&app, &snapshot);
-    let pokes = snapshot.pokes;
+    let _ = stats::save(&app, &state.stats);
     // He can be poked in his window and in the tray menu: both keep count.
     let _ = app.emit("pokes", pokes);
     pokes
@@ -506,9 +607,9 @@ fn hide_window(app: AppHandle) {
     hide_main(&app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn quit_app(app: AppHandle) {
-    stop(&app);
+    finish_clicking(&app);
     app.exit(0);
 }
 
@@ -566,10 +667,19 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
-            let settings = settings::load(&handle);
-            let hotkey = settings.hotkey.clone();
+            let saved = settings::load(&handle);
+            let known = saved.is_some();
+            let mut settings = saved.unwrap_or_default();
+            let version = app.package_info().version.to_string();
+            let new_version = settings.version_seen != version;
+            if new_version {
+                settings.version_seen = version;
+                let _ = settings::save(&handle, &settings);
+            }
+            let brand_new = known && new_version;
             let in_tray = launched_minimized || settings.start_minimized;
             app.manage(AppState {
                 settings: Mutex::new(settings),
@@ -588,19 +698,22 @@ pub fn run() {
                     .map_or(0, |d| d.as_millis())
                     .to_string(),
                 last_run: Mutex::new(LiveStats::default()),
+                listening: Mutex::new(None),
+                hoping: AtomicBool::new(false),
+                brand_new: AtomicBool::new(brand_new),
             });
             app.manage(TrayMenu::default());
+            app.manage(Updates::default());
 
-            if register_hotkey(&handle, &hotkey).is_err() {
-                // Fall back to the default if the saved one is taken.
-                let _ = register_hotkey(&handle, "F6");
-            }
+            listen_for_hotkey(&handle);
             build_tray(&handle)?;
 
             // Started into the tray, he doesn't need a window at all until someone opens it.
-            if !in_tray {
+            // A new version shows itself once either way.
+            if !in_tray || brand_new {
                 create_window(&handle);
             }
+            update::keep_looking(&handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -617,6 +730,8 @@ pub fn run() {
             record_poke,
             hide_window,
             quit_app,
+            update::check_update,
+            update::install_update,
             menu::menu_ready,
             menu::menu_close,
             menu::menu_open_glorp,

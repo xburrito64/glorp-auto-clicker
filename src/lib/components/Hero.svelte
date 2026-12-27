@@ -11,6 +11,7 @@
   import SpringScene from "$lib/scenes/SpringScene.svelte";
   import SummerScene from "$lib/scenes/SummerScene.svelte";
   import WinterScene from "$lib/scenes/WinterScene.svelte";
+  import Upgrade from "$lib/scenes/Upgrade.svelte";
   import Festive from "$lib/scenes/Festive.svelte";
   import type { Mood } from "$lib/types";
   import { Gaze } from "$lib/gaze";
@@ -21,6 +22,8 @@
     phase,
     special,
     asking,
+    answers,
+    travel,
     mood,
     cps,
     speech,
@@ -42,6 +45,9 @@
     special: SpecialDay | null;
     /** He's waiting for a yes or no. */
     asking: boolean;
+    answers: [yes: string, no: string];
+    /** During an update: beamed up, not here yet, the new one coming down, or the old one coming back. */
+    travel: "up" | "gone" | "down" | "back" | null;
     mood: Mood;
     cps: number;
     speech: string;
@@ -328,7 +334,7 @@
 <svelte:window onmousemove={track} />
 <svelte:document onmouseleave={() => look.aim(0, 0)} />
 
-<div class="hero" class:beaming={doing === "beam"} class:flipped={doing === "flip"}>
+<div class="hero" class:beaming={doing === "beam"} class:flipped={doing === "flip"} class:going={travel === "up"} class:gone={travel === "gone"} class:coming={travel === "down" || travel === "back"}>
   <div class="world">
   {#if isDark(theme, phase)}
     <!-- They twinkle in three groups, but each on its own small layer: one the size of the sky costs far more to draw. -->
@@ -352,6 +358,8 @@
   {#if special}
     {#key special.id}<Festive day={special.id} {phase} {season} say={onsay} lit={pulse} clicking={mood === "clicking"} {year} {gifts} {giftsWaiting} {onunpack} {stunt} />{/key}
   {/if}
+
+  {#if travel && travel !== "gone"}<Upgrade way={travel} />{/if}
 
   <div class="stage" bind:this={stage}>
     {#each rings as r (r.id)}
@@ -381,8 +389,8 @@
 
   {#if asking}
     <div class="answers" out:scale={{ start: 0.6, duration: 180 }}>
-      <button type="button" class="yes" onclick={() => onanswer(true)}>yes please!</button>
-      <button type="button" onclick={() => onanswer(false)}>no thanks</button>
+      <button type="button" class="yes" onclick={() => onanswer(true)}>{answers[0]}</button>
+      <button type="button" onclick={() => onanswer(false)}>{answers[1]}</button>
     </div>
   {/if}
 </div>
@@ -425,6 +433,27 @@
   }
   .beaming .speech {
     opacity: 0;
+  }
+  .going .stage {
+    animation: beamed-up 2.3s ease-in-out both;
+  }
+  .coming .stage {
+    animation: beamed-down 2.3s ease-in-out both;
+  }
+  .gone .stage {
+    visibility: hidden;
+  }
+  /* Up there is the ufo, and nobody's below to be speaking. */
+  .going .speech {
+    top: auto;
+    bottom: 26px;
+    animation: appear 0.4s 1.9s both;
+  }
+  .going .speech::after {
+    display: none;
+  }
+  .gone .speech, .coming .speech {
+    visibility: hidden;
   }
   .stage {
     position: relative;
@@ -558,6 +587,22 @@
     64% { transform: translateY(-80px) scale(0.3) rotate(-16deg); opacity: 1; }
     82% { transform: translateY(0) scale(1.04, 0.94); }
     100% { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  @keyframes beamed-up {
+    0%, 32% { transform: none; opacity: 1; }
+    42% { transform: translateY(-8px) scale(0.98) rotate(-5deg); opacity: 1; }
+    74% { transform: translateY(-80px) scale(0.3) rotate(16deg); opacity: 1; }
+    80%, 100% { transform: translateY(-104px) scale(0.05); opacity: 0; }
+  }
+  @keyframes beamed-down {
+    0%, 32% { transform: translateY(-104px) scale(0.05); opacity: 0; }
+    38% { transform: translateY(-80px) scale(0.3) rotate(-16deg); opacity: 1; }
+    72% { transform: translateY(0) scale(1.05, 0.93); opacity: 1; }
+    84% { transform: translateY(-5px) scale(0.98, 1.03); }
+    100% { transform: none; opacity: 1; }
+  }
+  @keyframes appear {
+    from { opacity: 0; }
   }
   @keyframes pop {
     0% { transform: scale(0.6); opacity: 0; }

@@ -39,6 +39,10 @@
   type Item = "start" | "open" | "speed" | "quit";
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
+  /** The shortcut that works right now, if any. */
+  let hotkey = $state<string | null>(null);
+  let barred = $state(false);
+  let update = $state(false);
   let shown = $state(false);
   /** Goes up with each opening, so everything starts fresh. */
   let visit = $state(0);
@@ -93,7 +97,7 @@
   let quitLine = $state(quitLines[0]);
 
   function react(r: Reaction) {
-    const text = lineText(r, { hotkey: prettyHotkey(settings.hotkey), cps: 0, clicks, total: 0, pokes, milestone: 0, away: 0 });
+    const text = lineText(r, { hotkey: prettyHotkey(hotkey ?? settings.hotkey), cps: 0, clicks, total: 0, pokes, milestone: 0, away: 0 });
     clearTimeout(flashTimer);
     flash = { text, face: { ...r.face, id: ++faceId } };
     flashTimer = setTimeout(() => (flash = null), lineDuration(r, text));
@@ -120,7 +124,9 @@
     if (over === "quit") return quitLine;
     if (flash) return flash.text;
     if (asleep) return "zzz… napping…";
+    if (running && barred && clicks === 0) return "that app won't let me click it";
     if (running) return `on a break for you · ${clicks.toLocaleString()} so far`;
+    if (update) return "psst… open me, there's a new me!";
     return clicksToday > 0 ? `just chilling · ${clicksToday.toLocaleString()} clicks today` : "just chilling · no clicks yet today";
   });
 
@@ -247,6 +253,9 @@
         clearTimeout(overTimer);
         clearTimeout(flashTimer);
         settings = now.settings;
+        hotkey = now.hotkey;
+        barred = now.barred;
+        update = now.update;
         running = now.running;
         clicks = now.clicks;
         clicksToday = now.today;
@@ -276,6 +285,7 @@
       }),
       on("menu-count", (n) => (count = n)),
       on("menu-step", walk),
+      on("hotkey", (now) => (hotkey = now)),
       on("clicker-state", (s) => {
         running = s.running;
         if (running) clicks = 0;
@@ -340,7 +350,7 @@
           {#if count > 0}{#key count}<b>{count}</b>{/key}{:else}<Icon name={running ? "stop" : "play"} size={15} filled />{/if}
         </span>
         <span class="label">{count > 0 ? "Never mind" : running ? "Stop clicking" : "Start clicking"}</span>
-        <span class="keys" class:many={settings.hotkey.split("+").length > 2}>{#each hotkeyParts(settings.hotkey) as k, i (i)}<kbd>{k}</kbd>{/each}</span>
+        <span class="keys" class:many={hotkey && hotkey.split("+").length > 2}>{#each hotkey ? hotkeyParts(hotkey) : [] as k, i (i)}<kbd>{k}</kbd>{/each}</span>
       </button>
 
       <button type="button" role="menuitem" class="item" onclick={() => api.menuOpenGlorp()} {...row("open")}>

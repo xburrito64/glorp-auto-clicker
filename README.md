@@ -25,13 +25,15 @@ Built with [Tauri 2](https://tauri.app) (Rust backend) and [Svelte 5](https://sv
 - Closing the window hides Glorp in the system tray (the hidden icons next to the clock)
 - Right-click him there and he pops up with his own menu: start and stop, speeds, and a Glorp to poke
 - Start with Windows, and optionally start hidden in the tray
+- **Updates himself**: Glorp looks here on GitHub for a new version now and then, asks first, and one click
+  brings it in. Updates are signed, nothing about you is sent, and you can switch it off
 - Practically free in the tray: when nobody can see Glorp, nothing is drawn at all
 - Themes: Slime Meadow, Space Goo, Bubblegum, and one for every season
 - **Follows the seasons** (if you like): spring, summer, autumn and winter each do something different
   to Glorp, and it gets dark when it's dark outside. No internet or location needed
 - **Special days**: Glorp dresses up for Christmas, New Year, Valentine's Day, St. Patrick's Day, Easter,
   April Fools', World UFO Day, Halloween and his own birthday, each with something to discover
-- Safety: Glorp never clicks on his own window
+- Safety: Glorp never clicks on his own window, and tells you if Windows blocks his clicks in an app
 
 ## Project layout
 
@@ -52,6 +54,8 @@ src-tauri/src/
   stats.rs                lifetime stats (stats.json in the same folder)
   lib.rs                  tray, hotkey, window, commands
   menu.rs                 the tray menu's window
+  update.rs               looks for new versions and brings them in
+  store.rs                saves files so that a crash can't break them
 scripts/make-icons.mjs    renders Glorp into the app + tray icons
 ```
 
@@ -61,12 +65,13 @@ scripts/make-icons.mjs    renders Glorp into the app + tray icons
 npm install          # once
 npm run tauri dev    # run the app with hot reload
 npm run dev          # UI only in the browser (mock backend) at http://localhost:1420
-npm run tauri build  # build the installer
+npm run tauri build -- --no-sign  # build the installer yourself
+npm run release      # build a signed release (needs the signing key)
 npm test             # check season dates, holidays and sunset times
 npm run icons        # re-render icons after changing Glorp's look
 ```
 
-After `npm run tauri build`, the installer is in `src-tauri/target/release/bundle/nsis/`.
+After that, the installer is in `src-tauri/target/release/bundle/nsis/`.
 
 Tip: if the project lives in a synced folder (OneDrive, Dropbox), move the multi-GB Rust build
 output elsewhere with a local, git-ignored `src-tauri/.cargo/config.toml`:

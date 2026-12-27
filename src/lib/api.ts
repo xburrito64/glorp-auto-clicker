@@ -33,6 +33,13 @@ type Events = {
   "speed-changed": number;
   /** He was poked, in his window or in the tray menu. */
   pokes: number;
+  /** The shortcut that works from now on, if any. */
+  hotkey: string | null;
+  /** The app under the mouse runs as administrator, so Windows drops his clicks. */
+  barred: boolean;
+  /** A newer version is waiting (or it's gone again). */
+  "update-found": string | null;
+  "update-progress": { percent: number };
 };
 
 export function on<K extends keyof Events>(event: K, cb: (payload: Events[K]) => void): Promise<UnlistenFn> {
@@ -64,6 +71,10 @@ export const api = {
   menuOpenGlorp: () => call<void>("menu_open_glorp"),
   menuStart: () => call<void>("menu_start"),
   menuSpeed: (intervalMs: number) => call<Settings>("menu_speed", { intervalMs }),
+  /** Gives the newer version, if there is one. */
+  checkUpdate: () => call<string | null>("check_update"),
+  /** Ends with him being started again, so this only comes back if it didn't work. */
+  installUpdate: () => call<void>("install_update"),
   minimize: () => (inTauri ? getCurrentWindow().minimize() : Promise.resolve()),
 };
 
@@ -79,6 +90,10 @@ const mock = (() => {
   // For the tray menu (/menu): ?ms=25 is the speed, ?run is while clicking, ?quiet=600 nothing going on for 600 s.
   if (params.has("ms")) settings.intervalMs = Number(params.get("ms"));
   if (params.has("theme")) settings = { ...settings, theme: params.get("theme")!, followSeasons: false };
+  // ?update=1.1.0 is waiting (&fail: it won't work), ?brandnew was just installed, ?taken: another app has F6, ?barred: clicking in an admin app.
+  const update = params.get("update");
+  const hotkey = () => (params.has("taken") ? (params.get("taken") || null) : settings.hotkey);
+  if (params.has("taken")) settings.hotkey = "Ctrl+KeyB";
   let countTimer: ReturnType<typeof setInterval> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let clicks = 0;
@@ -133,9 +148,10 @@ const mock = (() => {
     clicks = 0;
     startedAt = performance.now();
     emit("clicker-state", { running: true, reason: "started" });
+    if (params.has("barred")) setTimeout(() => emit("barred", true), 300);
     const cps = 1000 / settings.intervalMs;
     timer = setInterval(() => {
-      clicks = Math.floor(elapsed() * cps) + 1;
+      clicks = params.has("barred") ? 0 : Math.floor(elapsed() * cps) + 1;
       if (settings.repeatMode === "count" && clicks >= settings.repeatCount) {
         clicks = settings.repeatCount;
         stop("done");
@@ -171,7 +187,20 @@ const mock = (() => {
         case "stop_clicking":
           return stop("stopped");
         case "get_run":
-          return { life: params.get("life") ?? "", running: !!timer, last: { clicks, cps: 0, avgCps: 0, elapsedSecs: timer ? elapsed() : 0 } };
+          return { life: params.get("life") ?? "", running: !!timer, last: { clicks, cps: 0, avgCps: 0, elapsedSecs: timer ? elapsed() : 0 }, hotkey: hotkey(), barred: false, version: "1.0.0", brandNew: params.has("brandnew"), update };
+        case "check_update":
+          return new Promise((yes, no) => setTimeout(() => (params.has("offline") ? no("offline") : yes(update)), 900));
+        case "install_update":
+          return new Promise((_, no) => {
+            let percent = 0;
+            const load = setInterval(() => {
+              percent = Math.min(100, percent + 9);
+              emit("update-progress", { percent });
+              if (percent < 100) return;
+              clearInterval(load);
+              if (params.has("fail")) no("broken");
+            }, 250);
+          });
         case "get_stats":
           return { ...stats, daily: { ...stats.daily } };
         case "reset_stats":
@@ -180,7 +209,7 @@ const mock = (() => {
         case "menu_ready":
           if (params.has("run")) start();
           setTimeout(() => {
-            const opening: MenuOpening = { settings: { ...settings }, running: !!timer, clicks: timer ? 1204 : 0, today: params.has("new") ? 0 : 4210, count: 0, quietSecs: Number(params.get("quiet") ?? 20), iconX: Number(params.get("x") ?? 152), below: params.has("below") };
+            const opening: MenuOpening = { settings: { ...settings }, hotkey: hotkey(), barred: params.has("barred"), update: !!update, running: !!timer, clicks: timer && !params.has("barred") ? 1204 : 0, today: params.has("new") ? 0 : 4210, count: 0, quietSecs: Number(params.get("quiet") ?? 20), iconX: Number(params.get("x") ?? 152), below: params.has("below") };
             emit("menu-open", opening);
             Object.assign(window, { __open: () => emit("menu-open", opening), __shut: () => emit("menu-close", null) });
           }, Number(params.get("wait") ?? 0));

@@ -16,9 +16,12 @@ and 170 MB with the winter look, all presents open and the mouse moving, and wan
 **0.3.2** (26.12.2026, released): completely smooth. 0.3.1 moved him in 20-30 steps a second
 and Aaron saw it right away: being completely smooth is "something I really need", more important than savings.
 
-**0.4.0** (27.12.2026, on Aaron's PC, not released yet): Glorp's own tray menu instead of the plain Windows one.
+**0.4.0** (27.12.2026, only ever on Aaron's PC): Glorp's own tray menu instead of the plain Windows one.
 
-Ideas still open: hold-down mode, click sequences over several saved spots, more themes and mascots.
+**1.0.0** (27.12.2026): the first "real" version. Aaron found it perfect as it was; what was left were four
+weak spots (below) and the auto-updater, which he wanted in it: "important enough for the first real version".
+
+Ideas for after 1.0: hold-down mode, click sequences over several saved spots, more themes and mascots.
 
 ## What matters
 
@@ -84,6 +87,34 @@ Where: `src/lib/seasons` (dates, sun, lines), `src/lib/scenes` (backgrounds, dec
 `src/lib/themes/glorp/Wardrobe.svelte` (clothes, snow on him), colors in `src/lib/themes/index.ts`.
 `npm test` checks dates and sunsets. In the browser preview, `?now=2026-12-24T22:00` travels in time,
 `&zone=Australia/Sydney` in space, `&old` is someone updating, `&seen=2026-autumn` shows the arrival.
+
+### Updates (1.0.0, Aaron, 27.12.2026)
+
+- He looks by himself (25 s after starting, then every 12 hours), **but always asks before changing**, and
+  never while he's clicking. "Not now" is good for a day; the update waits in his tab. There's a switch.
+- In his own way: cousin Blorp's ufo beams him up while it loads, and the new Glorp comes down ("tadaa!").
+  If it goes wrong, the ufo sets the old one back down.
+- A new version shows its window once, even when he's set to start hidden.
+- **Every update is signed.** The key is in `C:\Users\raild\.glorp-signing` on Aaron's PC, not in the project and
+  not on GitHub. **If it's lost, nobody can be updated anymore** and everyone has to install by hand once.
+  `requireSignedVersion` also refuses an older version posing as a newer one.
+- He asks GitHub for `latest.json` of the newest release, so **every release needs that file**, or updates
+  stop. `npm run release` makes it along with the installer. Nothing about the person is sent.
+
+Where: `src-tauri/src/update.rs`, `src/lib/scenes/Upgrade.svelte`, `scripts/release.mjs`. In the browser preview:
+`?update=1.1.0` (add `&fail` or `&offline`), `?brandnew`.
+
+### Weak spots fixed for 1.0
+
+- **Stats and settings can't get lost** by a crash while saving: `store.rs` writes a new file first and keeps the
+  previous one as `.backup.json`. One that can't be read is put aside as `.broken.json`, never written over.
+- **He fits on small screens**: the window gets lower (760 down to 460) where there's no room for it. If it fits,
+  it's never moved.
+- **If another app has his shortcut, he says so** and F6 stands in; he takes the right one back once it's free.
+  Everything that shows the shortcut shows the one that works. (`?taken=F6`, `?taken=`)
+- **Apps that run as administrator** don't get his clicks: Windows drops them silently. He notices, says so, and
+  doesn't count them. (`?barred`; `cargo test --lib admin_windows -- --ignored --nocapture` lists such windows)
+- Quitting in the middle of clicking waits until that run is in the stats.
 
 ### The tray menu (0.4.0, Aaron, 27.12.2026)
 
