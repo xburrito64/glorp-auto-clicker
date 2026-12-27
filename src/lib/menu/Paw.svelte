@@ -14,8 +14,8 @@
   </span>
 {:else}
   <span class="arm {side} {hold}">
-    <svg viewBox="0 0 34 74" aria-hidden="true">
-      <path class="skin" d="M7 72 C8 54 4 40 4 17 C4 6 10 2 17 2 C24 2 30 6 30 17 C30 40 26 54 27 72 Z" />
+    <svg viewBox="0 0 34 110" aria-hidden="true">
+      <path class="skin" d="M7 108 L7 72 C8 54 4 40 4 17 C4 6 10 2 17 2 C24 2 30 6 30 17 C30 40 26 54 27 72 L27 108 Z" />
       <path class="toes" d="M12.5 4.5 V11 M21.5 4.5 V11" />
       <ellipse class="pad" cx="17" cy="20" rx="6" ry="5" />
       <circle class="pad" cx="10.5" cy="12.6" r="2.1" /><circle class="pad" cx="17" cy="10.6" r="2.1" /><circle class="pad" cx="23.5" cy="12.6" r="2.1" />
@@ -51,9 +51,10 @@
   .paw.tap.r svg { animation-delay: -0.31s; }
 
   .arm {
-    bottom: -4px;
+    /* Reaches well below the edge, or its end would show when he bounces it. */
+    bottom: -32px;
     width: 27px;
-    transform-origin: 50% 100%;
+    transform-origin: 50% 59px;
     transform: translateY(74px);
     transition: transform 0.16s ease-in;
   }
@@ -61,7 +62,7 @@
   .arm.r { right: 56px; }
   .arm.up, .arm.wave { transform: translateY(0) rotate(10deg); transition: transform 0.26s cubic-bezier(0.3, 1.6, 0.5, 1) 0.05s; }
   .arm.l.up, .arm.l.wave { transform: translateY(0) rotate(-10deg); }
-  .arm svg { transform-origin: 50% 90%; }
+  .arm svg { transform-origin: 50% 53px; }
   .arm.wave svg { animation: wave 0.5s ease-in-out infinite; }
   .arm.up svg { animation: eager 0.42s ease-in-out infinite; }
 

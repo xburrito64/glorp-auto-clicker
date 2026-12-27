@@ -109,6 +109,11 @@ He saw other apps with their own right-click menus and wanted ours "way cooler a
   0.6 s (Aaron: fine), less if the mouse rests on the icon first (he starts getting ready then), instant
   within a minute. Open: 144 frames a second, no gap over 13 ms.
 - Windows doesn't reliably tell when the mouse leaves an icon: `look_at_icon` looks for itself.
+- **The hidden icons stay open next to the menu**, like with other apps (Aaron's wish). That little window closes
+  as soon as another one takes the keyboard, so there the menu never does: Esc and clicks elsewhere are looked
+  after in `watch`, and only an arrow key brings the keyboard over. Esc closes the hidden icons along with it.
+- While he hangs there his body simply goes on below the edge (`hanging` in `Glorp.svelte`), and so does his arm:
+  otherwise hopping showed his feet, and bouncing the end of his arm. No somersaults there either.
 
 Where: `src-tauri/src/menu.rs`, `src/routes/menu`, `src/lib/menu`. In the browser preview: `/menu`, with `?run`
 (clicking), `?quiet=900` (asleep), `?ms=27` (own speed), `?theme=bubblegum`, `?below`, and `?now=` as usual.

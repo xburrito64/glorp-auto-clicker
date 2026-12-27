@@ -27,6 +27,8 @@ type Events = {
   "menu-open": MenuOpening;
   "menu-close": null;
   "menu-count": number;
+  /** An arrow key while the menu didn't have the keyboard yet: 1 is down, -1 is up. */
+  "menu-step": number;
   /** The tray menu picked another speed (ms between clicks). */
   "speed-changed": number;
   /** He was poked, in his window or in the tray menu. */

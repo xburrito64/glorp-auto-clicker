@@ -25,7 +25,7 @@ use windows_sys::Win32::{
             GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN,
             MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
             MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, VK_ESCAPE,
-            VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+            VK_DOWN, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_UP,
         },
         WindowsAndMessaging::{
             GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
@@ -108,19 +108,46 @@ pub fn cursor_over(window: isize) -> bool {
 /// True if what's under the cursor is the taskbar or the little window with the hidden tray icons.
 /// Not for the clicking itself: this can wait for other programs (see above).
 pub fn cursor_over_tray() -> bool {
+    let name = window_at_cursor();
+    name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd" || is_hidden_icons(&name)
+}
+
+/// True if it's the little window with the hidden tray icons.
+pub fn cursor_over_hidden_icons() -> bool {
+    is_hidden_icons(&window_at_cursor())
+}
+
+fn is_hidden_icons(name: &str) -> bool {
+    // The second one is what Windows 10 calls it.
+    name == "TopLevelWindowForOverflowXamlIsland" || name == "NotifyIconOverflowWindow"
+}
+
+fn window_at_cursor() -> String {
     let (x, y) = cursor_pos();
     let mut name = [0u16; 64];
     let len = unsafe {
         let root = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
         GetClassNameW(root, name.as_mut_ptr(), name.len() as i32)
     };
-    let name = String::from_utf16_lossy(&name[..len.max(0) as usize]);
-    // The last one is what Windows 10 calls it.
-    ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "TopLevelWindowForOverflowXamlIsland", "NotifyIconOverflowWindow"].contains(&name.as_str())
+    String::from_utf16_lossy(&name[..len.max(0) as usize])
 }
 
-pub fn in_front(window: isize) -> bool {
-    unsafe { GetForegroundWindow() == window as HWND }
+/// The window that has the keyboard.
+pub fn front() -> isize {
+    unsafe { GetForegroundWindow() as isize }
+}
+
+pub fn escape_down() -> bool {
+    key_down(VK_ESCAPE)
+}
+
+/// 1 for the down arrow, -1 for the up arrow.
+pub fn arrow_down() -> Option<i32> {
+    if key_down(VK_DOWN) {
+        Some(1)
+    } else {
+        key_down(VK_UP).then_some(-1)
+    }
 }
 
 pub fn any_button_down() -> bool {

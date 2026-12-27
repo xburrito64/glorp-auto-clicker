@@ -275,6 +275,7 @@
         clearTimeout(dozeTimer);
       }),
       on("menu-count", (n) => (count = n)),
+      on("menu-step", walk),
       on("clicker-state", (s) => {
         running = s.running;
         if (running) clicks = 0;
@@ -290,6 +291,10 @@
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
+    walk(step);
+  }
+
+  function walk(step: number) {
     const all = [...document.querySelectorAll<HTMLElement>(".panel button")];
     const at = all.indexOf(document.activeElement as HTMLElement);
     all[at < 0 ? (step > 0 ? 0 : all.length - 1) : (at + step + all.length) % all.length]?.focus();
@@ -315,7 +320,7 @@
   <div class="menu" class:shown class:below class:gone={visit === 0} style="--icon:{iconX - 24}px">
     <div class="behind">
       <div class="glorp" class:sunk={over === "quit"} class:leaving class:up={(over === "open" || over === "start") && !asleep}>
-        <Mascot {mood} cps={0} {look} {expression} {held} {outfit} {weather} />
+        <Mascot {mood} cps={0} {look} {expression} {held} {outfit} {weather} hanging />
       </div>
       <Paw side="l" part="arm" hold={holds.l} />
       <Paw side="r" part="arm" hold={holds.r} />

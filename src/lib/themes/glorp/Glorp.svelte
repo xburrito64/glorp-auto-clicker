@@ -11,11 +11,15 @@
   import DugOut from "./DugOut.svelte";
   import Wardrobe, { hidesAntenna, orbSpot } from "./Wardrobe.svelte";
 
-  let { mood, cps, look, expression = null, held = false, outfit = {}, weather = null }: MascotProps = $props();
+  let { mood, cps, look, expression = null, held = false, outfit = {}, weather = null, hanging = false }: MascotProps = $props();
 
   const face = $derived<Expression>({ ...MOOD_FACES[mood], ...(expression ?? {}) });
   const fx = $derived(new Set(expression?.fx ?? MOOD_FACES[mood].fx ?? []));
-  const anim = $derived(expression?.anim ?? MOOD_FACES[mood].anim);
+  const anim = $derived.by(() => {
+    const wanted = expression?.anim ?? MOOD_FACES[mood].anim;
+    // Holding on, he can't turn a somersault.
+    return hanging && wanted === "spin" ? "jiggle" : wanted;
+  });
 
   // One bounce per click at low speeds, capped so fast clicking stays readable.
   // In a few fixed steps, or he'd have to be restyled for every little change of speed.
@@ -27,6 +31,7 @@
   const uid = Math.random().toString(36).slice(2, 8);
   const BODY =
     "M44 176 C36 130 58 68 120 66 C182 68 204 130 196 176 C194 192 182 198 170 194 C168 208 150 212 148 196 C136 200 104 200 92 197 C90 214 70 214 70 196 C58 198 46 192 44 176 Z";
+  const LONG_BODY = "M44 176 C36 130 58 68 120 66 C182 68 204 130 196 176 L194 290 H46 Z";
   const STAR = "M0 -15 L3.8 -5.3 L14.3 -4.6 L6.2 2 L8.8 12.1 L0 6.5 L-8.8 12.1 L-6.2 2 L-14.3 -4.6 L-3.8 -5.3 Z";
   const HEART = "M0 -4 C-6 -14 -20 -8 -14 4 C-11 10 -4 14 0 18 C4 14 11 10 14 4 C20 -8 6 -14 0 -4 Z";
   const SPARK = "M0 -9 Q1.5 -1.5 9 0 Q1.5 1.5 0 9 Q-1.5 1.5 -9 0 Q-1.5 -1.5 0 -9 Z";
@@ -77,6 +82,14 @@
         <stop offset="0.55" style="stop-color: var(--glorp-mid)" />
         <stop offset="1" style="stop-color: var(--glorp-dark)" />
       </radialGradient>
+      {#if hanging}
+        <!-- the same light on the longer body -->
+        <radialGradient id="long-{uid}" gradientUnits="userSpaceOnUse" cx="104" cy="110" r="118">
+          <stop offset="0" style="stop-color: var(--glorp-light)" />
+          <stop offset="0.55" style="stop-color: var(--glorp-mid)" />
+          <stop offset="1" style="stop-color: var(--glorp-dark)" />
+        </radialGradient>
+      {/if}
       <radialGradient id="orb-{uid}" cx="40%" cy="35%" r="70%">
         <stop offset="0" stop-color="#ffffff" />
         <stop offset="0.45" style="stop-color: var(--glorp-orb)" />
@@ -90,7 +103,7 @@
       <clipPath id="lid-{uid}"><path d="M70 125 Q96 119 122 125 V160 H70 Z M170 125 Q144 119 118 125 V160 H170 Z" /></clipPath>
     </defs>
 
-    <ellipse class="shadow" cx="120" cy="214" rx="66" ry="9" />
+    {#if !hanging}<ellipse class="shadow" cx="120" cy="214" rx="66" ry="9" />{/if}
 
     <!-- not part of what starts over with each reaction: the puddle has to flow back into him -->
     {#if season === "summer"}
@@ -115,7 +128,7 @@
           </g>
 
           <!-- body -->
-          <path d={BODY} fill="url(#body-{uid})" class="stroke" stroke-width="4" stroke-linejoin="round" />
+          <path d={hanging ? LONG_BODY : BODY} fill="url(#{hanging ? 'long' : 'body'}-{uid})" class="stroke" stroke-width="4" stroke-linejoin="round" />
 
           <!-- little bubbles floating inside the slime -->
           <g class="inner-bubbles">

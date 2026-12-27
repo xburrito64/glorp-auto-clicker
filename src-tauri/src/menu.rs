@@ -256,10 +256,16 @@ fn appear(app: &AppHandle) {
     let webview: &tauri::Webview = window.as_ref();
     let _ = webview.show();
     let _ = app.emit_to(LABEL, "menu-open", opening);
+    // The little window with the hidden icons closes as soon as another one takes the keyboard from
+    // it. So next to that one the menu stays a mere guest, like other apps' menus.
+    let guest = input::cursor_over_hidden_icons();
+    let _ = window.set_focusable(!guest);
     let _ = window.show();
     input::keep_out_of_alt_tab(menu.handle.load(Ordering::Relaxed));
-    let _ = window.set_focus();
-    watch(app, menu.turn.load(Ordering::Relaxed));
+    if !guest {
+        let _ = window.set_focus();
+    }
+    watch(app, menu.turn.load(Ordering::Relaxed), guest);
 }
 
 /// Puts the window above the icon (below it if there's no room), all of it on the same screen.
@@ -288,12 +294,15 @@ fn place(app: &AppHandle, window: &WebviewWindow, icon: Spot) -> (f64, bool) {
 }
 
 /// Closes the menu as soon as someone clicks anywhere else or goes to another window.
-fn watch(app: &AppHandle, turn: u64) {
+/// A `guest` doesn't get any keys, so those are looked after here as well.
+fn watch(app: &AppHandle, turn: u64, mut guest: bool) {
     let app = app.clone();
     thread::spawn(move || {
         let menu = app.state::<TrayMenu>();
         let handle = menu.handle.load(Ordering::Relaxed);
         let (mut released, mut was_front) = (false, false);
+        // Whoever has the keyboard now may keep it.
+        let host = input::front();
         let mut behind = 0;
         while menu.turn.load(Ordering::Relaxed) == turn {
             let pressed = input::any_button_down();
@@ -302,10 +311,25 @@ fn watch(app: &AppHandle, turn: u64) {
             if released && pressed && !input::cursor_over(handle) {
                 return close(&app);
             }
-            if input::in_front(handle) {
+            if guest && input::escape_down() {
+                return close(&app);
+            }
+            if let Some(step) = input::arrow_down().filter(|_| guest) {
+                guest = false;
+                if let Some(w) = app.get_webview_window(LABEL) {
+                    let _ = w.set_focusable(true);
+                    input::keep_out_of_alt_tab(handle);
+                    let _ = w.set_focus();
+                    let _ = app.emit_to(LABEL, "menu-step", step);
+                }
+            }
+            let front = input::front();
+            if front == handle {
                 was_front = true;
                 behind = 0;
-            } else if was_front {
+            } else if guest && front == host {
+                behind = 0;
+            } else if was_front || guest {
                 behind += 1;
                 if behind > 3 {
                     return close(&app);

@@ -54,6 +54,8 @@ export interface MascotProps {
   held?: boolean;
   outfit?: Outfit;
   weather?: Weather | null;
+  /** He hangs over an edge that hides his lower half: his body goes on below it, without any feet. */
+  hanging?: boolean;
 }
 
 export interface Theme {
